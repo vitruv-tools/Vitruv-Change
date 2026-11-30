@@ -112,7 +112,8 @@ class ChangePropagatorTest {
 
   @Test
   void higherLevelIsPropagatedAfterLowerLevelAndSeesItsChanges() {
-    var lowerLevel = new RecordingSpecification("lower", (changes, previousState) -> {
+    var lowerLevel = new RecordingSpecification("lower", (changes,
+                                                          previousState) -> {
       if (changes.stream().anyMatch(InsertRootEObject.class::isInstance)) {
         repositoryRoot().setSingleValuedEAttribute(42);
       }
@@ -229,7 +230,8 @@ class ChangePropagatorTest {
 
   @Test
   void transitivelyPropagatedChangesKeepTheAnnotations() {
-    var specification = new RecordingSpecification("spec", (changes, previousState) -> {
+    var specification = new RecordingSpecification("spec", (changes,
+                                                            previousState) -> {
       if (changes.stream().anyMatch(InsertRootEObject.class::isInstance)) {
         repositoryRoot().setSingleValuedEAttribute(42);
       }
