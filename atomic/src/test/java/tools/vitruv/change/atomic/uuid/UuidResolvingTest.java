@@ -10,12 +10,20 @@ import static tools.vitruv.change.testutils.metamodels.AllElementTypesCreators.a
 
 import allElementTypes.AllElementTypesPackage;
 import allElementTypes.NonRoot;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EReference;
+import org.eclipse.emf.ecore.EcoreFactory;
+import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
@@ -25,6 +33,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.vitruv.change.atomic.EChange;
 import tools.vitruv.change.atomic.TypeInferringAtomicEChangeFactory;
@@ -195,6 +204,69 @@ class UuidResolvingTest {
     NonRoot libraryElement = aet.NonRoot();
     resourceSet.createResource(URI.createURI(libraryUri)).getContents().add(libraryElement);
     return libraryElement;
+  }
+
+  static Stream<EClass> classesOfRegisteredPackages() {
+    return Stream.of(EcorePackage.Literals.ECLASS, AllElementTypesPackage.Literals.ROOT);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("classesOfRegisteredPackages")
+  @DisplayName("assign UUIDs to a change referencing an element of a registered package")
+  void assignIdsForReferenceToElementOfRegisteredPackage(EClass registeredClass) {
+    var unresolvedChange = setTypeAndAssignIds(createManagedReference(), registeredClass);
+    assertEquals(registeredClass, uuidResolver.getEObject(unresolvedChange.getNewValue()));
+  }
+
+  @Test
+  @DisplayName("assign UUIDs to a change referencing an element of a managed resource")
+  void assignIdsForReferenceToManagedElement() {
+    EReference reference = createManagedReference();
+    EClass managedClass = reference.getEContainingClass();
+    var unresolvedChange = setTypeAndAssignIds(reference, managedClass);
+    assertEquals(uuidResolver.getUuid(managedClass), unresolvedChange.getNewValue());
+  }
+
+  @Test
+  @DisplayName("resolve reference to element of registered package in another resource set")
+  void resolveReferenceToElementOfRegisteredPackageInOtherResourceSet() throws IOException {
+    EReference reference = createManagedReference();
+    reference.eResource().save(null);
+    var unresolvedChange = setTypeAndAssignIds(reference, AllElementTypesPackage.Literals.ROOT);
+    URI uuidUri = URI.createFileURI(testProjectPath.resolve("uuid.uuid").toString());
+    uuidResolver.storeAtUri(uuidUri);
+
+    ResourceSet otherResourceSet = withGlobalFactories(new ResourceSetImpl());
+    otherResourceSet.getResource(reference.eResource().getURI(), true);
+    UuidResolver otherUuidResolver = UuidResolver.create(otherResourceSet);
+    otherUuidResolver.loadFromUri(uuidUri);
+    var resolvedChange = (ReplaceSingleValuedEReference<EObject>)
+        new AtomicEChangeUuidResolver(otherUuidResolver).resolveAndApplyForward(unresolvedChange);
+    assertEquals(AllElementTypesPackage.Literals.ROOT,
+        ((EReference) resolvedChange.getAffectedElement()).getEType());
+  }
+
+  /** Creates and registers an Ecore model in a managed resource and returns its reference. */
+  private EReference createManagedReference() {
+    EPackage ePackage = EcoreFactory.eINSTANCE.createEPackage();
+    EClass eClass = EcoreFactory.eINSTANCE.createEClass();
+    EReference reference = EcoreFactory.eINSTANCE.createEReference();
+    ePackage.getEClassifiers().add(eClass);
+    eClass.getEStructuralFeatures().add(reference);
+    URI resourceUri = URI.createFileURI(testProjectPath.resolve("model.ecore").toString());
+    resourceSet.createResource(resourceUri).getContents().add(ePackage);
+    List.of(ePackage, eClass, reference).forEach(uuidResolver::registerEObject);
+    return reference;
+  }
+
+  private ReplaceSingleValuedEReference<Uuid> setTypeAndAssignIds(
+      EReference reference, EClass type) {
+    reference.setEType(type);
+    EChange<EObject> change = TypeInferringAtomicEChangeFactory.getInstance()
+        .<EObject>createReplaceSingleReferenceChange(reference,
+            EcorePackage.Literals.ETYPED_ELEMENT__ETYPE, null, type);
+    return (ReplaceSingleValuedEReference<Uuid>)
+        new AtomicEChangeUuidResolver(uuidResolver).assignIds(change);
   }
 
   @Test

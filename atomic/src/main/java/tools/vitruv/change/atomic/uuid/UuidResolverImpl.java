@@ -24,6 +24,7 @@ import org.apache.logging.log4j.Logger;
 import org.eclipse.emf.common.util.TreeIterator;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -147,7 +148,7 @@ class UuidResolverImpl implements UuidResolver {
   }
 
   @Override
-  public Uuid generateUuid(EObject eObject) {
+  public synchronized Uuid generateUuid(EObject eObject) {
     checkState(!eObject.eIsProxy(), "Cannot generate UUID for proxy object %s", eObject);
     if (isReadOnlyEObject(eObject)) {
       return getUuidForReadOnlyEObject(eObject);
@@ -350,9 +351,24 @@ class UuidResolverImpl implements UuidResolver {
   }
 
   private boolean isReadOnlyEObject(EObject eObject) {
-    return eObject.eResource() != null
-        && eObject.eResource().getURI() != null
-        && isReadOnlyUri(eObject.eResource().getURI());
+    Resource resource = eObject.eResource();
+    return resource != null
+        && resource.getURI() != null
+        && (isReadOnlyUri(resource.getURI()) || isRegisteredPackageResource(resource));
+  }
+
+  /**
+   * Returns whether the given resource is not one of the resource set but the resource of a package
+   * registered for its URI in the package registry of the resource set, which delegates to the
+   * global registry. This holds for generated packages, whose resource URI is their namespace URI.
+   * The resource set resolves the URIs of such elements through that registry.
+   */
+  private boolean isRegisteredPackageResource(Resource resource) {
+    if (resource.getResourceSet() == resourceSet) {
+      return false;
+    }
+    EPackage ePackage = resourceSet.getPackageRegistry().getEPackage(resource.getURI().toString());
+    return ePackage != null && ePackage.eResource() == resource;
   }
 
   private boolean isReadOnlyUri(URI uri) {
