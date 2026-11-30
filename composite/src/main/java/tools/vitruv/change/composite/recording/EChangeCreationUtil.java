@@ -97,6 +97,11 @@ final class EChangeCreationUtil {
       final List<?> list = ((List<?>) value);
       return ((list != null) && (!list.isEmpty()));
     } else {
+      // A set unsettable attribute holds its value even if it equals the default value, which the
+      // attribute also returns while it is unset.
+      if (feature.isUnsettable() && feature instanceof EAttribute) {
+        return true;
+      }
       Object _defaultValue = feature.getDefaultValue();
       return (!Objects.equals(value, _defaultValue));
     }
