@@ -10,9 +10,9 @@ import tools.vitruv.change.atomic.EChange;
  * consistency propagation, it also abstracts away applicability checks,
  * as they are required for concurrent execution (e.g. for requesting locks).
  *
- * @param <Content> content of the {@link EChange}s applied.
+ * @param <C> content of the {@link EChange}s applied.
  */
-public interface EChangeApplicationController<Content> {
+public interface EChangeApplicationController<C> {
   /**
    * Tests if {@code change} can be applied at this time, and makes
    * any preparations to enable its application.
@@ -22,7 +22,7 @@ public interface EChangeApplicationController<Content> {
    * @param change {@link EChange}
    * @return boolean
    */
-  boolean prepare(EChange<Content> change);
+  boolean prepare(EChange<C> change);
 
   /**
    * Applies {@code change} during change propagation.
@@ -34,7 +34,7 @@ public interface EChangeApplicationController<Content> {
    * @return true
    *      if {@code change} was applied without any problems, false if it could not be applied
    */
-  boolean apply(EChange<Content> change);
+  boolean apply(EChange<C> change);
 
   /**
    * Finishes the execution of {@code change}.
@@ -44,7 +44,7 @@ public interface EChangeApplicationController<Content> {
    *
    * @param change {@link EChange}
    */
-  void finish(EChange<Content> change);
+  void finish(EChange<C> change);
 
   /**
    * Undoes the effects of {@code change}.
@@ -52,5 +52,5 @@ public interface EChangeApplicationController<Content> {
    *
    * @param change {@link EChange}
    */
-  void undo(EChange<Content> change);
+  void undo(EChange<C> change);
 }
