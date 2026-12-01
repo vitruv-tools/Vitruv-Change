@@ -18,8 +18,8 @@ public abstract class AbstractChangePropagationSpecification
   private final List<ChangePropagationObserver> propagationObservers;
   protected EChangeApplicationController<EObject> applicationController;
   private UserInteractor userInteractor;
-  private MetamodelDescriptor sourceMetamodelDescriptor;
-  private MetamodelDescriptor targetMetamodelDescriptor;
+  private final MetamodelDescriptor sourceMetamodelDescriptor;
+  private final MetamodelDescriptor targetMetamodelDescriptor;
 
   /**
    * Creates a new AbstractChangePropagationSpecification.

@@ -1,17 +1,18 @@
 package tools.vitruv.change.propagation.impl;
 
-import com.google.common.base.Function;
+
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Iterables;
+import com.google.common.collect.Streams;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
-
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.emf.ecore.EObject;
@@ -29,8 +30,23 @@ import tools.vitruv.change.interaction.InternalUserInteractor;
 import tools.vitruv.change.interaction.UserInteractionBase;
 import tools.vitruv.change.interaction.UserInteractionFactory;
 import tools.vitruv.change.interaction.UserInteractionListener;
-import tools.vitruv.change.propagation.*;
+import tools.vitruv.change.propagation.ChangePropagationMode;
+import tools.vitruv.change.propagation.ChangePropagationObserver;
+import tools.vitruv.change.propagation.ChangePropagationSpecification;
+import tools.vitruv.change.propagation.ChangePropagationSpecificationProvider;
+import tools.vitruv.change.propagation.ChangeRecordingModelRepository;
+import tools.vitruv.change.propagation.ModelRepositorySnapshot;
 
+/**
+ * Propagates changes through the models of a {@link ChangeRecordingModelRepository}
+ * using the available {@link ChangePropagationSpecification}s.
+ *
+ * <p>Each input change is first applied to the repository and then passed to the
+ * specifications for its metamodel. Specifications are executed by level: lower
+ * levels run first, and higher levels see the input change merged with the changes
+ * produced by the lower levels. Whether the resulting changes are propagated
+ * further depends on the {@link ChangePropagationMode}.
+ */
 public class ChangePropagator {
 
   /**
@@ -51,27 +67,32 @@ public class ChangePropagator {
     }
   }
 
-  private static class ChangePropagation implements ChangePropagationObserver, UserInteractionListener {
+  private static class ChangePropagation
+          implements ChangePropagationObserver, UserInteractionListener {
     private final ChangePropagator outer;
 
     private final TransactionalChangeWithPreviousState sourceChange;
 
     private final int level;
 
-    private final Function<TransactionalChangeWithPreviousState, PropagationResult> lowerLevelPropagation;
+    private final Function<TransactionalChangeWithPreviousState,
+            PropagationResult> lowerLevelPropagation;
 
     private final ChangePropagator.ChangePropagation previous;
 
     private final PropagationRun run;
 
-    private final Set<Resource> changedResources = new HashSet<Resource>();
+    private final Set<Resource> changedResources = new HashSet<>();
 
     private final List<EObject> createdObjects = new ArrayList<EObject>();
 
     private final List<UserInteractionBase> userInteractions = new ArrayList<UserInteractionBase>();
 
     private List<PropagatedChange> propagateChange() {
-      List<PropagatedChange> result = this.propagateSingleChange(this.sourceChange.change(), this.sourceChange.previousState());
+      List<PropagatedChange> result =
+              this.propagateSingleChange(
+                      this.sourceChange.change(),
+                      this.sourceChange.previousState());
       if (!this.run.halted()) {
         this.handleObjectsWithoutResource();
       }
@@ -79,11 +100,13 @@ public class ChangePropagator {
       return result;
     }
 
-    private List<PropagatedChange> propagateSingleChange(final TransactionalChange<EObject> change, final ModelRepositorySnapshot previousState) {
-      try (
-          ModelRepositorySnapshot currentState =
-              outer.changePropagationMode.equals(ChangePropagationMode.SINGLE_STEP)
-                  ? null : this.outer.createSnapshotIfUsed()) {
+    private List<PropagatedChange> propagateSingleChange(
+            final TransactionalChange<EObject> change,
+            final ModelRepositorySnapshot previousState) {
+      try (ModelRepositorySnapshot currentState =
+                   this.outer.changePropagationMode == ChangePropagationMode.SINGLE_STEP
+                           || !this.outer.anySpecificationUsesPreviousState()
+                           ? null : this.outer.modelRepository.createSnapshot()) {
         Preconditions.checkState(!change.getAffectedEObjects().isEmpty(),
           "There are no objects affected by this change:%s%s", System.lineSeparator(), change);
         final AutoCloseable userInteractorChange = this.installUserInteractorForChange(change);
@@ -94,23 +117,14 @@ public class ChangePropagator {
           Set<ChangePropagationSpecification> allSpecs = change.getAffectedEObjectsMetamodelDescriptors().stream()
               .flatMap(it -> {
                 List<ChangePropagationSpecification> specs = this.outer.changePropagationProvider.getChangePropagationSpecifications(it);
-                specs.forEach(s -> {
-                  s.setUserInteractor(this.outer.userInteractor);
-                  s.setEChangeApplicationController(this.outer.applicationController);
-                });
+                specs.forEach(s -> s.setUserInteractor(this.outer.userInteractor));
                 return specs.stream();
               })
               .filter(it -> this.outer.changePropagationProvider.getChangePropagationSpecificationLevel(it) == this.level)
               .collect(Collectors.toCollection(LinkedHashSet::new));
-          propagatedChanges = new ArrayList<>();
-          for (ChangePropagationSpecification specification : allSpecs) {
-            Iterables.addAll(propagatedChanges,
-                this.propagateChangeForChangePropagationSpecification(
-                    change, previousState, currentState, specification));
-            if (this.run.halted()) {
-              break;
-            }
-          }
+          propagatedChanges = allSpecs.stream()
+              .flatMap(it -> StreamSupport.stream(this.propagateChangeForChangePropagationSpecification(change, previousState, currentState, it).spliterator(), false))
+              .toList();
         } catch (Exception e) {
           throw new RuntimeException(e);
         } finally {
@@ -137,8 +151,7 @@ public class ChangePropagator {
         final PropagatedChange propagatedChange = new PropagatedChange(change, _createCompositeChange);
         final ArrayList<PropagatedChange> resultingChanges = new ArrayList<PropagatedChange>();
         resultingChanges.add(propagatedChange);
-        if (!Objects.equals(this.outer.changePropagationMode, ChangePropagationMode.SINGLE_STEP)
-            && !this.run.halted()) {
+        if (!Objects.equals(this.outer.changePropagationMode, ChangePropagationMode.SINGLE_STEP)) {
           Iterable<PropagatedChange> _propagateTransitiveChanges = this.propagateTransitiveChanges(
               propagationResultChanges.stream().filter(it -> it.change().containsConcreteChange()).collect(Collectors.toList()));
           Iterables.<PropagatedChange>addAll(resultingChanges, _propagateTransitiveChanges);
@@ -149,16 +162,20 @@ public class ChangePropagator {
       }
     }
 
-    private Iterable<PropagatedChange> propagateTransitiveChanges(final Iterable<TransactionalChangeWithPreviousState> transitiveChanges) {
-      List<TransactionalChangeWithPreviousState> nonEmptyChanges = StreamSupport.stream(transitiveChanges.spliterator(), false)
-          .filter(it -> it.change().containsConcreteChange())
-          .collect(Collectors.toList());
+    private Iterable<PropagatedChange> propagateTransitiveChanges(
+            final Iterable<TransactionalChangeWithPreviousState> transitiveChanges) {
+      List<TransactionalChangeWithPreviousState> nonEmptyChanges =
+              StreamSupport.stream(transitiveChanges.spliterator(), false)
+              .filter(it -> it.change().containsConcreteChange())
+              .toList();
       List<TransactionalChangeWithPreviousState> nonLeafChanges;
-      if (Objects.equals(this.outer.changePropagationMode, ChangePropagationMode.TRANSITIVE_EXCEPT_LEAVES)) {
+      if (Objects.equals(this.outer.changePropagationMode,
+              ChangePropagationMode.TRANSITIVE_EXCEPT_LEAVES)) {
         nonLeafChanges = nonEmptyChanges.stream()
-            .filter(it -> this.outer.changePropagationProvider.getChangePropagationSpecifications(
-                it.change().getAffectedEObjectsMetamodelDescriptor()).size() > 1)
-            .collect(Collectors.toList());
+                .filter(it ->
+                        this.outer.changePropagationProvider.getChangePropagationSpecifications(
+                        it.change().getAffectedEObjectsMetamodelDescriptor()).size() > 1)
+                .toList();
       } else {
         nonLeafChanges = nonEmptyChanges;
       }
@@ -173,8 +190,11 @@ public class ChangePropagator {
           break;
         }
         result.addAll(new ChangePropagator.ChangePropagation(
-            this.outer, lowerLevelResult.change(), this.level, this.lowerLevelPropagation, this,
-            this.run).propagateChange());
+            this.outer, lowerLevelResult.change(),
+                              this.level,
+                              this.lowerLevelPropagation, this,
+            this.run)
+                              .propagateChange());
       }
       return result;
     }
@@ -197,28 +217,33 @@ public class ChangePropagator {
       // consequential changes keep the annotations of the change that caused them
       transitiveChanges.forEach(it -> inheritAnnotations(change, it));
       StreamSupport.stream(transitiveChanges.spliterator(), false)
-                   .flatMap(it -> it.getAffectedEObjects().stream())
-                   .map(EObject::eResource)
-                   .filter(Objects::nonNull)
-                   .forEach(this.changedResources::add);
-      return StreamSupport.stream(transitiveChanges.spliterator(), false).map(it -> new TransactionalChangeWithPreviousState(it, currentState)).toList();
+              .flatMap(it -> it.getAffectedEObjects().stream())
+              .map(EObject::eResource)
+              .filter(Objects::nonNull)
+              .forEach(this.changedResources::add);
+      return StreamSupport.stream(transitiveChanges.spliterator(), false).map(it ->
+              new TransactionalChangeWithPreviousState(it, currentState)).toList();
     }
 
     private AutoCloseable installUserInteractorForChange(final VitruviusChange<EObject> change) {
       final Iterable<UserInteractionBase> pastUserInputsFromChange = change.getUserInteractions();
       if (pastUserInputsFromChange != null && pastUserInputsFromChange.iterator().hasNext()) {
         return this.outer.userInteractor.replaceUserInteractionResultProvider(
-            (InteractionResultProvider currentProvider) -> UserInteractionFactory.instance.createPredefinedInteractionResultProvider(
-                currentProvider, Iterables.toArray(pastUserInputsFromChange, UserInteractionBase.class)));
+                (InteractionResultProvider currentProvider) ->
+                        UserInteractionFactory.instance.createPredefinedInteractionResultProvider(
+                        currentProvider, Iterables.toArray(
+                                pastUserInputsFromChange,
+                                        UserInteractionBase.class)));
       } else {
-        return () -> {};
+        return () -> {
+        };
       }
     }
 
     private void handleObjectsWithoutResource() {
       List<EObject> objectsWithoutResource = this.createdObjects.stream()
-          .filter(it -> it.eResource() == null)
-          .toList();
+              .filter(it -> it.eResource() == null)
+              .toList();
       for (final EObject createdObjectWithoutResource : objectsWithoutResource) {
         Preconditions.checkState(
             !this.outer.modelRepository.getCorrespondenceModel().hasCorrespondences(createdObjectWithoutResource),
@@ -230,19 +255,22 @@ public class ChangePropagator {
       }
     }
 
-    @Override
-    public void objectCreated(final EObject createdObject) {
+    @Override public void objectCreated(final EObject createdObject) {
       this.createdObjects.add(createdObject);
     }
 
     @Override
-    public void changePropagationStarted(final ChangePropagationSpecification specification, final EChange<EObject> change) {
-      return;
+    public void changePropagationStarted(
+            final ChangePropagationSpecification specification,
+            final EChange<EObject> change) {
+      // Intentionally empty: this listener does not need to react when propagation starts.
     }
 
     @Override
-    public void changePropagationStopped(final ChangePropagationSpecification specification, final EChange<EObject> change) {
-      return;
+    public void changePropagationStopped(
+            final ChangePropagationSpecification specification,
+            final EChange<EObject> change) {
+      // Intentionally empty: this listener does not need to react when propagation stops.
     }
 
     @Override
@@ -252,15 +280,18 @@ public class ChangePropagator {
 
     @Override
     public String toString() {
-      return "propagate " + String.join(" -> ", this.getPropagationPath()) + ": " + this.sourceChange;
+      return "propagate " + String
+              .join(" -> ", this.getPropagationPath()) + ": " + this.sourceChange;
     }
 
     private Iterable<String> getPropagationPath() {
       if (this.previous == null) {
-        return List.of("<input change (level " + this.level + ")> in " + this.sourceChange.change().getAffectedEObjectsMetamodelDescriptors());
+        return List.of("<input change (level " + this.level + ")> in " + this.sourceChange
+                .change().getAffectedEObjectsMetamodelDescriptors());
       } else {
         return Iterables.concat(this.previous.getPropagationPath(),
-            List.of(this.sourceChange.change().getAffectedEObjectsMetamodelDescriptors().toString()));
+                List.of(this.sourceChange.change()
+                        .getAffectedEObjectsMetamodelDescriptors().toString()));
       }
     }
 
@@ -355,7 +386,7 @@ public class ChangePropagator {
    * changes that were already executed stay applied, and nothing is undone. No exception is thrown
    * for this; the {@link PropagationReport} contains the result.
    *
-   * @param change - {@link VitruviusChange}
+   * @param change    - {@link VitruviusChange}
    * @param observers - {@link Iterable} of {@link ChangePropagationObserver}
    * @return - the {@link PropagationReport} with the propagated changes and the
    *     {@link ChangePropagationResult} of the run
@@ -367,9 +398,11 @@ public class ChangePropagator {
       ChangePropagator.logger.trace("Will begin propagation of change :\n\t {}", change);
     }
 
-    this.changePropagationProvider.forEach(spec -> observers.forEach(spec::registerObserver));
+    this.changePropagationProvider.forEach(spec ->
+                observers.forEach(spec::registerObserver));
 
     int maximumLevel = this.changePropagationProvider.getMaximumPropagationSpecificationLevel();
+    boolean previousStateNeeded = this.anySpecificationUsesPreviousState();
 
     List<PropagatedChange> result = new ArrayList<>();
     final PropagationRun run = new PropagationRun();
@@ -379,27 +412,30 @@ public class ChangePropagator {
       if (run.halted()) {
         break;
       }
-      try (ModelRepositorySnapshot previousState = createSnapshotIfUsed()) {
+      try (ModelRepositorySnapshot previousState = previousStateNeeded
+              ? this.modelRepository.createSnapshot() : null) {
         TransactionalChange<EObject> resolvedChange =
-            (TransactionalChange<EObject>) this.modelRepository.applyChange(transactionalChange);
+                (TransactionalChange<EObject>) this.modelRepository
+                        .applyChange(transactionalChange);
         // a transactional change inside a composite change also carries the composite's
         // annotations
         inheritAnnotations(change, resolvedChange);
 
         resolvedChange.getAffectedEObjects().stream()
-                       .map(EObject::eResource)
-                       .filter(Objects::nonNull)
-                       .forEach(it -> it.setModified(true));
+                .map(EObject::eResource)
+                .filter(Objects::nonNull)
+                .forEach(it -> it.setModified(true));
 
         if (ChangePropagator.logger.isTraceEnabled()) {
           ChangePropagator.logger.trace(
-              "Will now propagate this input change:\n\t" + resolvedChange);
+              "Will now propagate this input change:\n\t{}",
+                  resolvedChange);
         }
 
         TransactionalChangeWithPreviousState changeWithPreviousState
-            = new TransactionalChangeWithPreviousState(resolvedChange, previousState);
+                = new TransactionalChangeWithPreviousState(resolvedChange, previousState);
         result.addAll(
-            this.propagateChange(changeWithPreviousState, maximumLevel, run).propagatedChanges());
+                this.propagateChange(changeWithPreviousState, maximumLevel, run).propagatedChanges());
       }
     }
 
@@ -437,7 +473,7 @@ public class ChangePropagator {
   }
 
   private PropagationResult propagateChange(
-      final TransactionalChangeWithPreviousState change, final int level,
+          final TransactionalChangeWithPreviousState change, final int level,
       final PropagationRun run) {
     if (level < 0) {
       return new PropagationResult(change, List.of());
@@ -449,23 +485,39 @@ public class ChangePropagator {
     }
 
     Function<TransactionalChangeWithPreviousState, PropagationResult> lowerLevelPropagation
-        = lowerLevelChange -> propagateChange(lowerLevelChange, level - 1, run);
+            = lowerLevelChange -> propagateChange(lowerLevelChange, level - 1, run);
 
     ChangePropagation propagation = new ChangePropagation(
-        this, lowerLevelResult.change(), level, lowerLevelPropagation, null, run);
+            this, lowerLevelResult.change(), level, lowerLevelPropagation, null, run);
     List<PropagatedChange> propagatedChanges = propagation.propagateChange();
 
     List<PropagatedChange> allPropagatedChanges
-        = new ArrayList<>(lowerLevelResult.propagatedChanges());
+            = new ArrayList<>(lowerLevelResult.propagatedChanges());
     allPropagatedChanges.addAll(propagatedChanges);
 
     return new PropagationResult(
-        merge(lowerLevelResult.change(), propagatedChanges),
-        allPropagatedChanges);
+            merge(lowerLevelResult.change(), propagatedChanges),
+            allPropagatedChanges);
+  }
+
+  /**
+   * Checks whether any of the available specifications uses the state of the
+   * models before a change.
+   *
+   * @return {@code true} if at least one specification uses the previous state
+   */
+  private boolean anySpecificationUsesPreviousState() {
+    for (ChangePropagationSpecification specification : this.changePropagationProvider) {
+      if (specification.usesPreviousState()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static TransactionalChangeWithPreviousState merge(
-      TransactionalChangeWithPreviousState change, Iterable<PropagatedChange> propagatedChanges) {
+          TransactionalChangeWithPreviousState change,
+          Iterable<PropagatedChange> propagatedChanges) {
     List<EChange<EObject>> eChanges = new ArrayList<>(change.change().getEChanges());
 
     for (PropagatedChange propagatedChange : propagatedChanges) {
@@ -473,26 +525,18 @@ public class ChangePropagator {
     }
 
     TransactionalChange<EObject> mergedChange =
-        VitruviusChangeFactory.getInstance().createTransactionalChange(eChanges);
+            VitruviusChangeFactory.getInstance().createTransactionalChange(eChanges);
     inheritAnnotations(change.change(), mergedChange);
     return new TransactionalChangeWithPreviousState(mergedChange, change.previousState());
-  }
-
-  /**
-   * Creates a snapshot of the model repository if a specification uses the state before a change.
-   * Otherwise returns <code>null</code>, as creating a snapshot copies all models.
-   */
-  private ModelRepositorySnapshot createSnapshotIfUsed() {
-    boolean previousStateUsed = StreamSupport.stream(changePropagationProvider.spliterator(), false)
-        .anyMatch(ChangePropagationSpecification::usesPreviousState);
-    return previousStateUsed ? modelRepository.createSnapshot() : null;
   }
 
   /**
    * Copies the annotations of <code>source</code> to <code>target</code>,
    * unless <code>target</code> already has an annotation of the same type.
    */
-  private static void inheritAnnotations(Annotatable source, Annotatable target) {
+  private static void inheritAnnotations(
+          Annotatable source,
+          Annotatable target) {
     source.getAnnotations().forEach((type, value) -> {
       if (target.getAnnotation(type).isEmpty()) {
         setAnnotation(target, type, value);
@@ -500,7 +544,10 @@ public class ChangePropagator {
     });
   }
 
-  private static <T> void setAnnotation(Annotatable target, Class<T> type, Object value) {
+  private static <T> void setAnnotation(
+          Annotatable target,
+          Class<T> type,
+          Object value) {
     target.setAnnotation(type, type.cast(value));
   }
 }

@@ -112,12 +112,14 @@ class ChangePropagatorTest {
 
   @Test
   void higherLevelIsPropagatedAfterLowerLevelAndSeesItsChanges() {
-    var lowerLevel = new RecordingSpecification("lower", (changes, previousState) -> {
+    var lowerLevel = new RecordingSpecification("lower", (changes,
+                                                          previousState) -> {
       if (changes.stream().anyMatch(InsertRootEObject.class::isInstance)) {
         repositoryRoot().setSingleValuedEAttribute(42);
       }
     });
-    var higherLevel = new RecordingSpecification("higher", (changes, previousState) -> {});
+    var higherLevel = new RecordingSpecification("higher", (changes,
+                                                            previousState) -> {});
     var propagator = createPropagator(Map.of(lowerLevel, 0, higherLevel, 1));
 
     propagateInView(propagator, this::createRootInView);
@@ -133,7 +135,8 @@ class ChangePropagatorTest {
   @Test
   void specificationReceivesStateBeforeTheChange() {
     List<Integer> previousValues = new ArrayList<>();
-    var specification = new RecordingSpecification("spec", (changes, previousState) -> {
+    var specification = new RecordingSpecification("spec", (changes,
+                                                            previousState) -> {
       Root previousRoot =
           (Root) previousState.getRepositoryToSnapshotMap().get(repositoryRoot());
       if (previousRoot != null) {
@@ -208,7 +211,8 @@ class ChangePropagatorTest {
 
   @Test
   void specificationReceivesAnnotationsOfTheChange() {
-    var specification = new RecordingSpecification("spec", (changes, previousState) -> {});
+    var specification = new RecordingSpecification("spec", (changes,
+                                                            previousState) -> {});
     var propagator = createPropagator(Map.of(specification, 0));
     var author = new Author("alice");
 
@@ -219,7 +223,8 @@ class ChangePropagatorTest {
 
   @Test
   void specificationReceivesEmptyAnnotationsForChangeWithoutAnnotations() {
-    var specification = new RecordingSpecification("spec", (changes, previousState) -> {});
+    var specification = new RecordingSpecification("spec", (changes,
+                                                            previousState) -> {});
     var propagator = createPropagator(Map.of(specification, 0));
 
     propagateInView(propagator, null, this::createRootInView);
@@ -229,7 +234,8 @@ class ChangePropagatorTest {
 
   @Test
   void transitivelyPropagatedChangesKeepTheAnnotations() {
-    var specification = new RecordingSpecification("spec", (changes, previousState) -> {
+    var specification = new RecordingSpecification("spec", (changes,
+                                                            previousState) -> {
       if (changes.stream().anyMatch(InsertRootEObject.class::isInstance)) {
         repositoryRoot().setSingleValuedEAttribute(42);
       }
@@ -246,8 +252,10 @@ class ChangePropagatorTest {
 
   @Test
   void higherLevelReceivesTheAnnotations() {
-    var lowerLevel = new RecordingSpecification("lower", (changes, previousState) -> {});
-    var higherLevel = new RecordingSpecification("higher", (changes, previousState) -> {});
+    var lowerLevel = new RecordingSpecification("lower", (changes,
+                                                          previousState) -> {});
+    var higherLevel = new RecordingSpecification("higher", (changes,
+                                                            previousState) -> {});
     var propagator = createPropagator(Map.of(lowerLevel, 0, higherLevel, 1));
     var author = new Author("alice");
 
@@ -259,8 +267,10 @@ class ChangePropagatorTest {
 
   @Test
   void transactionalChangesReceiveTheAnnotationsOfTheirCompositeChange() {
-    var specification = new RecordingSpecification("spec", (changes, previousState) -> {});
-    final ChangePropagator propagator = createPropagator(Map.of(specification, 0));
+    var specification = new RecordingSpecification("spec", (changes,
+                                                            previousState) -> {});
+    ChangePropagator propagator;
+    propagator = createPropagator(Map.of(specification, 0));
     var author = new Author("alice");
     viewRecorder.beginRecording();
     createRootInView();
