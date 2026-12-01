@@ -148,7 +148,7 @@ class UuidResolverImpl implements UuidResolver {
   }
 
   @Override
-  public synchronized Uuid generateUuid(EObject eObject) {
+  public Uuid generateUuid(EObject eObject) {
     checkState(!eObject.eIsProxy(), "Cannot generate UUID for proxy object %s", eObject);
     if (isReadOnlyEObject(eObject)) {
       return getUuidForReadOnlyEObject(eObject);
@@ -358,17 +358,14 @@ class UuidResolverImpl implements UuidResolver {
   }
 
   /**
-   * Returns whether the given resource is not one of the resource set but the resource of a package
-   * registered for its URI in the package registry of the resource set, which delegates to the
-   * global registry. This holds for generated packages, whose resource URI is their namespace URI.
-   * The resource set resolves the URIs of such elements through that registry.
+   * Returns whether the resource lies outside the resource set and holds the package registered for
+   * its URI, like the resource of a generated package, whose URI is the package's namespace URI.
    */
   private boolean isRegisteredPackageResource(Resource resource) {
-    if (resource.getResourceSet() == resourceSet) {
-      return false;
-    }
     EPackage ePackage = resourceSet.getPackageRegistry().getEPackage(resource.getURI().toString());
-    return ePackage != null && ePackage.eResource() == resource;
+    return ePackage != null
+        && ePackage.eResource() == resource
+        && resource.getResourceSet() != resourceSet;
   }
 
   private boolean isReadOnlyUri(URI uri) {
