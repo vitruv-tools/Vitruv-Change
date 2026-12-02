@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -218,6 +217,29 @@ class ChangePropagationSpecificationTests {
 
     assertEquals(0, registry.getChangePropagationSpecificationLevel(specAtoBOnAttributeChange));
     assertEquals(0, registry.getMaximumPropagationSpecificationLevel());
+  }
+
+  @Test
+  void specificationsPropagatingSingleChangesDoNotUseThePreviousState() {
+    assertFalse(specAtoBOnAttributeChange.usesPreviousState());
+    var composite = new CompositeChangePropagationSpecification(descriptorA, descriptorB);
+    composite.addChangeMainprocessor(specAtoBOnAttributeChange);
+    assertFalse(composite.usesPreviousState());
+  }
+
+  @Test
+  void specificationOverridingPropagateChangesUsesThePreviousState() {
+    var specification = new MockChangePropagationSpecification(
+        AttributePackage.eINSTANCE.getReplaceSingleValuedEAttribute(), descriptorA, descriptorB) {
+      @Override
+      public void propagateChanges(List<EChange<EObject>> changes,
+          AnnotationSource changeAnnotations,
+          EditableCorrespondenceModelView<Correspondence> correspondenceModel,
+          ResourceAccess resourceAccess, ModelRepositorySnapshot previousState) {
+        // uses the previous state
+      }
+    };
+    assertTrue(specification.usesPreviousState());
   }
 
   @Test

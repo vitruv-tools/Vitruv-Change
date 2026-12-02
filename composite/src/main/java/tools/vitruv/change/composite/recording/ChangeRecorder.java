@@ -4,6 +4,7 @@ import com.google.common.base.Preconditions;
 import com.google.common.collect.Iterables;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -96,7 +97,9 @@ public class ChangeRecorder implements AutoCloseable {
 
       switch (eventType) {
         case Notification.SET:
+        case Notification.UNSET:
         case Notification.REMOVE:
+          // the old value of unsetting a list is whether it was set, which desinfect ignores
           this.desinfect(notification.getOldValue());
           break;
         case Notification.REMOVE_MANY:
@@ -357,19 +360,25 @@ public class ChangeRecorder implements AutoCloseable {
 
   /**
    * Starts recording changes on the registered elements.
+   * Elements that were removed from the recorded models since the last recording started, also
+   * while not recording, are treated as deleted if they were not added again and are not in any
+   * resource anymore. The recorder stops recording and forgets them, and if one of them is added
+   * again later, it is recorded as created. This does not apply to elements passed to
+   * {@link #addToRecording} and their contents, which stay recorded until
+   * {@link #removeFromRecording} is called.
    */
   public List<EChange<EObject>> beginRecording() {
     List<EChange<EObject>> _xblockexpression = null;
     {
       this.checkNotDisposed();
       Preconditions.checkState((!this.isRecording), "This recorder is already recording!");
-      final Consumer<Notifier> _function = (Notifier it) -> {
-        final Function<Notifier, Boolean> _function_1 = (Notifier it_1) -> {
-          return Boolean.valueOf(this.removeAdapter(it_1));
-        };
-        ChangeRecorder.recursively(it, _function_1);
-      };
-      this.toDesinfect.forEach(_function);
+      for (final Notifier removed : this.toDesinfect) {
+        // An element only removed from a cross-resource container is still in its own resource.
+        // The contents walked with an element are in a resource exactly if the element is.
+        final boolean deleted = removed instanceof EObject eObject && eObject.eResource() == null;
+        ChangeRecorder.recursively(removed,
+            deleted ? this::stopRecordingDeleted : this::removeAdapter);
+      }
       this.toDesinfect.clear();
       this.isRecording = true;
       ArrayList<EChange<EObject>> _arrayList = new ArrayList<EChange<EObject>>();
@@ -463,12 +472,15 @@ public class ChangeRecorder implements AutoCloseable {
       allElementsToDelete.put(element, elementsToDelete);
     }
     final List<EChange<EObject>> deleteChanges = new ArrayList<>();
+    // the model is not modified here, so each index is looked up in the unchanged lists
+    final Map<EObject, Integer> indicesInContainer = new HashMap<>();
     for (final Map.Entry<EObject, Iterable<EObject>> entry : allElementsToDelete.entrySet()) {
       for (final EObject it : entry.getValue()) {
         // the removed element itself already left its container in a recorded change,
         // contained elements have to be removed from their containers before being deleted
         if (it != entry.getKey()) {
-          deleteChanges.add(this.converter.createRemoveFromContainerChange(it));
+          deleteChanges.add(this.converter.createRemoveFromContainerChange(
+              it, indexInContainer(it, indicesInContainer)));
         }
         // elements in their own resource (cross-resource containment) survive the deletion
         if (!isRootOfOwnResource(it)) {
@@ -477,6 +489,28 @@ public class ChangeRecorder implements AutoCloseable {
       }
     }
     Iterables.<EChange<EObject>>addAll(changes, deleteChanges);
+  }
+
+  /**
+   * Returns the index of the given element in its many-valued containment reference, or -1 if
+   * that reference is single-valued. Indexes the whole list on the first lookup in it, so that
+   * looking up all elements of a list takes linear instead of quadratic time.
+   */
+  private static int indexInContainer(final EObject element,
+      final Map<EObject, Integer> indicesInContainer) {
+    final EReference containmentFeature = element.eContainmentFeature();
+    if (!containmentFeature.isMany()) {
+      return -1;
+    }
+    final Integer knownIndex = indicesInContainer.get(element);
+    if (knownIndex != null) {
+      return knownIndex;
+    }
+    final List<?> siblings = (List<?>) element.eContainer().eGet(containmentFeature);
+    for (int index = 0; index < siblings.size(); index++) {
+      indicesInContainer.put((EObject) siblings.get(index), index);
+    }
+    return indicesInContainer.get(element);
   }
 
   /**
@@ -550,6 +584,23 @@ public class ChangeRecorder implements AutoCloseable {
 
   private boolean removeAdapter(final Notifier notifier) {
     return ((!this.rootObjects.contains(notifier)) && notifier.eAdapters().remove(this.recordingAdapter));
+  }
+
+  /**
+   * Stops recording a deleted element and forgets it, so that it can be garbage collected.
+   * Elements added to the recording explicitly stay recorded.
+   *
+   * @return whether recording the element was stopped, i.e., whether its contents have to be
+   *     handled too
+   */
+  private boolean stopRecordingDeleted(final Notifier notifier) {
+    if (!this.removeAdapter(notifier)) {
+      return false;
+    }
+    if (notifier instanceof EObject) {
+      this.existingObjects.remove(notifier);
+    }
+    return true;
   }
 
   private boolean addAdapter(final Notifier notifier) {
