@@ -260,7 +260,7 @@ public class ChangeRecorder implements AutoCloseable {
     private boolean desinfect(final Object oldValue) {
       boolean _xifexpression = false;
       if ((oldValue instanceof Notifier)) {
-        _xifexpression = this.outer.toDesinfect.get().add(((Notifier)oldValue));
+        _xifexpression = this.outer.toDesinfect.get().add(((Notifier) oldValue));
       }
       return _xifexpression;
     }
@@ -580,7 +580,8 @@ public class ChangeRecorder implements AutoCloseable {
     {
       this.checkNotDisposed();
       Preconditions.checkState((!this.isRecording()), "This recorder is still recording!");
-      _xblockexpression = VitruviusChangeFactory.getInstance().<EObject>createTransactionalChange(this.lastRecordedChanges.get());
+      _xblockexpression = VitruviusChangeFactory.getInstance()
+          .<EObject>createTransactionalChange(this.lastRecordedChanges.get());
     }
     return _xblockexpression;
   }
