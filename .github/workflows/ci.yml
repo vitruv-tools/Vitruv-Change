@@ -10,7 +10,7 @@ on:
     - main
   # nightly
   schedule:
-  - cron: "0 2 * * *"
+  - cron: "0 3 * * *"
 
 jobs:
   verify:
@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
+        # macOS only for nightly (schedule) and manual runs; PRs use Linux + Windows
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest","windows-latest","macOS-latest"]' || '["ubuntu-latest","windows-latest"]') }}
 
     steps:
     - name: Checkout repository
@@ -52,7 +53,54 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: build-results-${{ matrix.os }}
-        path: staging-*/
+        path: staging-${{ matrix.os }}
+
+  verify-vscode:
+    name: Verify VSCode extension build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    needs: [verify]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Download Maven build results
+      uses: actions/download-artifact@v8
+      with:
+        name: build-results-${{ matrix.os }}
+        path: build-results
+
+    - name: Extract IDE package
+      run: cp build-results/tools.vitruv.dsls.reactions.ide.jar reactions/vscode-plugin/
+
+    - name: Setup node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 20
+        check-latest: true
+        cache: npm
+        cache-dependency-path: reactions/vscode-plugin/package-lock.json
+
+    - name: Install dependencies
+      working-directory: reactions/vscode-plugin
+      run: npm clean-install
+
+    - name: Package extension
+      working-directory: reactions/vscode-plugin
+      run: npx --yes --ignore-scripts @vscode/vsce@3.9.1 package
+
+    - name: Stage build results
+      run: mkdir staging-${{ matrix.os }} && cp reactions/vscode-plugin/*.vsix staging-${{ matrix.os }}/;
+
+    - name: Upload build results
+      uses: actions/upload-artifact@v7
+      with:
+        name: build-results-vscode-${{ matrix.os }}
+        path: staging-${{ matrix.os }}
 
   verify-javadoc:
     name: Verify JavaDoc
@@ -75,7 +123,7 @@ jobs:
 
     - name: Verify JavaDoc
       run: >
-        ./mvnw clean compile javadoc:javadoc
+        ./mvnw clean package javadoc:javadoc
         -DskipTests
         --batch-mode
         --update-snapshots
@@ -85,7 +133,7 @@ jobs:
     name: SonarQube analysis
     runs-on: ubuntu-latest
     needs: [verify]
-    if: github.event_name == 'schedule' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    if: github.event_name == 'schedule' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') 
     strategy:
       fail-fast: true
 
@@ -109,7 +157,7 @@ jobs:
         --no-transfer-progress
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-
+  
   run-checkstyle:
     name: checkstyle check
     runs-on: ubuntu-latest
@@ -127,7 +175,7 @@ jobs:
           reporter: github-pr-review
           checkstyle_config: checkstyle.xml
           checkstyle_version: "10.21.4"
-
+          
   deploy-snapshot:
     name: Deploy snapshot
     runs-on: ubuntu-latest
