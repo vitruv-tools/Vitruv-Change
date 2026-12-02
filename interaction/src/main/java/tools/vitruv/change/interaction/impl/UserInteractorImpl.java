@@ -35,14 +35,16 @@ import tools.vitruv.change.interaction.types.InteractionFactoryImpl;
 public class UserInteractorImpl implements InternalUserInteractor {
   private UserInteractionOptions.WindowModality defaultWindowModality = UserInteractionOptions.WindowModality.MODELESS;
 
-  private final List<UserInteractionListener> userInteractionListeners = new CopyOnWriteArrayList<UserInteractionListener>();
+  private final List<UserInteractionListener> userInteractionListeners =
+      new CopyOnWriteArrayList<UserInteractionListener>();
 
   private final InteractionResultProvider interactionResultProvider;
 
   private final InteractionFactory interactionFactory;
 
   /** The result provider replacing {@link #interactionResultProvider} on the current thread. */
-  private final ThreadLocal<InteractionResultProvider> threadInteractionResultProvider = new ThreadLocal<>();
+  private final ThreadLocal<InteractionResultProvider> threadInteractionResultProvider =
+      new ThreadLocal<>();
 
   /** The interaction factory for {@link #threadInteractionResultProvider}. */
   private final ThreadLocal<InteractionFactory> threadInteractionFactory = new ThreadLocal<>();
@@ -72,27 +74,32 @@ public class UserInteractorImpl implements InternalUserInteractor {
 
   @Override
   public NotificationInteractionBuilder getNotificationDialogBuilder() {
-    return new NotificationInteractionBuilderImpl(this.currentInteractionFactory(), this.userInteractionListeners);
+    return new NotificationInteractionBuilderImpl(
+        this.currentInteractionFactory(), this.userInteractionListeners);
   }
 
   @Override
   public ConfirmationInteractionBuilder getConfirmationDialogBuilder() {
-    return new ConfirmationInteractionBuilderImpl(this.currentInteractionFactory(), this.userInteractionListeners);
+    return new ConfirmationInteractionBuilderImpl(
+        this.currentInteractionFactory(), this.userInteractionListeners);
   }
 
   @Override
   public TextInputInteractionBuilder getTextInputDialogBuilder() {
-    return new TextInputInteractionBuilderImpl(this.currentInteractionFactory(), this.userInteractionListeners);
+    return new TextInputInteractionBuilderImpl(
+        this.currentInteractionFactory(), this.userInteractionListeners);
   }
 
   @Override
   public MultipleChoiceSingleSelectionInteractionBuilder getSingleSelectionDialogBuilder() {
-    return new MultipleChoiceSingleSelectionInteractionBuilderImpl(this.currentInteractionFactory(), this.userInteractionListeners);
+    return new MultipleChoiceSingleSelectionInteractionBuilderImpl(
+        this.currentInteractionFactory(), this.userInteractionListeners);
   }
 
   @Override
   public MultipleChoiceMultiSelectionInteractionBuilder getMultiSelectionDialogBuilder() {
-    return new MultipleChoiceMultiSelectionInteractionBuilderImpl(this.currentInteractionFactory(), this.userInteractionListeners);
+    return new MultipleChoiceMultiSelectionInteractionBuilderImpl(
+        this.currentInteractionFactory(), this.userInteractionListeners);
   }
 
   @Override
@@ -112,11 +119,16 @@ public class UserInteractorImpl implements InternalUserInteractor {
    * {@link AutoCloseable} is closed on that thread.
    */
   @Override
-  public AutoCloseable replaceUserInteractionResultProvider(final Function<InteractionResultProvider, InteractionResultProvider> decoratingInteractionResultProviderProducer) {
+  public AutoCloseable replaceUserInteractionResultProvider(
+      final Function<InteractionResultProvider, InteractionResultProvider>
+          decoratingInteractionResultProviderProducer) {
     final InteractionResultProvider oldThreadProvider = this.threadInteractionResultProvider.get();
     final InteractionFactory oldThreadFactory = this.threadInteractionFactory.get();
-    final InteractionResultProvider oldProvider = Preconditions.<InteractionResultProvider>checkNotNull(this.currentInteractionResultProvider(), "No user interaction result provider is set!");
-    final InteractionResultProvider newProvider = decoratingInteractionResultProviderProducer.apply(oldProvider);
+    final InteractionResultProvider oldProvider =
+        Preconditions.<InteractionResultProvider>checkNotNull(
+            this.currentInteractionResultProvider(), "No user interaction result provider is set!");
+    final InteractionResultProvider newProvider =
+        decoratingInteractionResultProviderProducer.apply(oldProvider);
     this.threadInteractionResultProvider.set(newProvider);
     this.threadInteractionFactory.set(this.createInteractionFactory(newProvider));
     return () -> {
