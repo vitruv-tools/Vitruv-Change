@@ -67,6 +67,12 @@ public class ChangePropagator {
       result = result.append(ChangePropagationResult.of(invocation));
     }
 
+    /**
+     * Returns true if change propagation can continue, false if a block or abort
+     * has occurred.
+     *
+     * @return boolean
+     */
     private boolean halted() {
       return !result.succeeded();
     }
@@ -112,10 +118,10 @@ public class ChangePropagator {
               outer.changePropagationMode.equals(ChangePropagationMode.SINGLE_STEP)
                   ? null : this.outer.createSnapshotIfUsed()) {
         Preconditions.checkState(!change.getAffectedEObjects().isEmpty(),
-            "There are no objects affected by this change:\n{}",
+            "There are no objects affected by this change:\n%s",
             change);
         final List<TransactionalChangeWithPreviousState> propagationResultChanges
-            = propagateChangesWithListeners(change, previousState, currentState);
+            = propagateChangeWithListeners(change, previousState, currentState);
         if (ChangePropagator.logger.isDebugEnabled()) {
           String path = String.join(" -> ", this.getPropagationPath());
           String changesText = propagationResultChanges.stream()
@@ -153,7 +159,7 @@ public class ChangePropagator {
       }
     }
 
-    private @NonNull List<TransactionalChangeWithPreviousState> propagateChangesWithListeners(
+    private @NonNull List<TransactionalChangeWithPreviousState> propagateChangeWithListeners(
         TransactionalChange<EObject> change,
         ModelRepositorySnapshot previousState,
         ModelRepositorySnapshot currentState) throws Exception {
@@ -214,7 +220,7 @@ public class ChangePropagator {
       List<PropagatedChange> result = new ArrayList<>();
       for (int i = 0; i < nonLeafChanges.size() && !this.run.halted(); i++) {
         PropagationResult lowerLevelResult =
-            this.lowerLevelPropagation.apply(nonEmptyChanges.get(i));
+            this.lowerLevelPropagation.apply(nonLeafChanges.get(i));
         result.addAll(lowerLevelResult.propagatedChanges());
         if (this.run.halted()) {
           break;
@@ -551,7 +557,7 @@ public class ChangePropagator {
 
   /**
    * Creates a snapshot of the model repository if a specification uses the state before a change.
-   * Otherwise returns <code>null</code>, as creating a snapshot copies all models.
+   * Otherwise, returns <code>null</code>, as creating a snapshot copies all models.
    */
   private ModelRepositorySnapshot createSnapshotIfUsed() {
     boolean previousStateUsed = StreamSupport.stream(changePropagationProvider.spliterator(), false)
