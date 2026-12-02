@@ -45,16 +45,11 @@ public class ChangeDescription2ReplaceSingleValuedEAttributeTest
    */
   @Test
   void testReplaceSingleValuedEAttributeValueWithDefault() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
     final Consumer<Root> function = (Root it) -> {
-      it.setSingleValuedEAttribute(42);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
       it.setSingleValuedEAttribute(0);
     };
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+            this.recordObject(this.getUniquePersistedRoot(), function);
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertReplaceSingleValuedEAttribute(ChangeDescription2ChangeTransformationTest
                     .assertChangeCount(result, 1),

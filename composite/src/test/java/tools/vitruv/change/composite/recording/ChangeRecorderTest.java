@@ -69,25 +69,25 @@ public class ChangeRecorderTest {
       if (this.expectedTypes.isEmpty()) {
         description.appendText("no changes");
       } else {
-        final Function<Class<? extends EChange>, CharSequence> _function = Class::getSimpleName;
+        final Function<Class<? extends EChange>, CharSequence> function = Class::getSimpleName;
         description
                 .appendText("this sequence of EChanges: ")
                 .appendText("[" + this.expectedTypes.stream()
-                        .map(_function)
+                        .map(function)
                         .collect(Collectors.joining(", ")) + "]");
       }
     }
 
     @Override
     protected boolean matchesSafely(final TransactionalChange<EObject> item) {
-      final Function<EChange<EObject>, Class<? extends EChange>> _function
+      final Function<EChange<EObject>, Class<? extends EChange>> function
               = EChange<EObject>::getClass;
       final Iterator<Class<? extends EChange>> actualTypes
-              = item.getEChanges().stream().map(_function).iterator();
-      for (final Iterator<Class<? extends EChange>> expectedTypesIt
-           = this.expectedTypes.iterator(); expectedTypesIt.hasNext();) {
+              = item.getEChanges().stream().map(function).iterator();
+      for (final Iterator<Class<? extends EChange>> expectedType
+           = this.expectedTypes.iterator(); expectedType.hasNext();) {
         if (((!actualTypes.hasNext())
-                || (!expectedTypesIt.next().isAssignableFrom(actualTypes.next())))) {
+                || (!expectedType.next().isAssignableFrom(actualTypes.next())))) {
           return false;
         }
       }
@@ -110,38 +110,26 @@ public class ChangeRecorderTest {
   private <T extends EObject> T wrapIntoRecordedResource(final T object) {
     final Resource resource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
     this.changeRecorder.addToRecording(resource);
-    final Runnable _function = () -> {
-      EList<EObject> contents = resource.getContents();
-      contents.add(object);
-    };
-    this.recordChanges(_function);
+    final Runnable function = () -> resource.getContents().add(object);
+    this.recordChanges(function);
     return object;
   }
 
   private TransactionalChange<EObject> recordChanges(final Runnable changes) {
-    TransactionalChange<EObject> xblockexpression;
-    {
-      this.changeRecorder.beginRecording();
-      changes.run();
-      xblockexpression = this.changeRecorder.endRecording();
-    }
-    return xblockexpression;
+    this.changeRecorder.beginRecording();
+    changes.run();
+    return this.changeRecorder.endRecording();
   }
 
   private TransactionalChange<EObject> recordIf(final boolean condition, final Runnable changes) {
-    TransactionalChange<EObject> xblockexpression = null;
-    {
-      if (condition) {
-        this.changeRecorder.beginRecording();
-      }
-      changes.run();
-      TransactionalChange<EObject> xifexpression = null;
-      if (condition) {
-        xifexpression = this.changeRecorder.endRecording();
-      }
-      xblockexpression = xifexpression;
+    if (condition) {
+      this.changeRecorder.beginRecording();
     }
-    return xblockexpression;
+    changes.run();
+    if (condition) {
+      return this.changeRecorder.endRecording();
+    }
+    return null;
   }
 
   @Test
@@ -149,8 +137,8 @@ public class ChangeRecorderTest {
   void endRecordingTwice() {
     this.changeRecorder.beginRecording();
     this.changeRecorder.endRecording();
-    final Executable _function = this.changeRecorder::endRecording;
-    Assertions.<IllegalStateException>assertThrows(IllegalStateException.class, _function);
+    final Executable function = this.changeRecorder::endRecording;
+    Assertions.<IllegalStateException>assertThrows(IllegalStateException.class, function);
   }
 
   @Test
@@ -158,10 +146,10 @@ public class ChangeRecorderTest {
   void recordOnObject() {
     final Root root = this.<Root>withUuid(AllElementTypesCreators.aet.Root());
     this.changeRecorder.addToRecording(root);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       root.setId("test");
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     MatcherAssert.assertThat(this.changeRecorder.getChange(),
             ChangeRecorderTest.hasEChanges(ReplaceSingleValuedEAttribute.class));
   }
@@ -171,12 +159,12 @@ public class ChangeRecorderTest {
   void recordOnResource() {
     final Resource resource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
     this.changeRecorder.addToRecording(resource);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<EObject> contents = resource.getContents();
       Root root = AllElementTypesCreators.aet.Root();
       contents.add(root);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     MatcherAssert.assertThat(this.changeRecorder.getChange(),
             ChangeRecorderTest.hasEChanges(
                     CreateEObject.class,
@@ -188,11 +176,11 @@ public class ChangeRecorderTest {
   @DisplayName("stops recording changes for an object")
   void stopRecordingOnObject() {
     final Root root = this.wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       this.changeRecorder.removeFromRecording(root);
       root.setId("test");
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     MatcherAssert.assertThat(this.changeRecorder.getChange(), ChangeRecorderTest.hasNoChanges());
   }
 
@@ -201,13 +189,13 @@ public class ChangeRecorderTest {
   void stopRecordingOnResource() {
     final Resource resource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
     this.changeRecorder.addToRecording(resource);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       this.changeRecorder.removeFromRecording(resource);
       EList<EObject> contents = resource.getContents();
       Root root = AllElementTypesCreators.aet.Root();
       contents.add(root);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     MatcherAssert.assertThat(this.changeRecorder.getChange(), ChangeRecorderTest.hasNoChanges());
   }
 
@@ -217,7 +205,7 @@ public class ChangeRecorderTest {
     final NonRoot inner = AllElementTypesCreators.aet.NonRoot();
     Root wrapIntoRecordedResource
             = this.wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
-    final Consumer<Root> _function = (Root it) -> {
+    final Consumer<Root> function = (Root it) -> {
       final Runnable function1 = () -> {
         NonRootObjectContainerHelper nonRootObjectContainerHelper
                 = AllElementTypesCreators.aet.NonRootObjectContainerHelper();
@@ -235,7 +223,7 @@ public class ChangeRecorderTest {
       };
       this.recordChanges(function1);
     };
-    initWith(wrapIntoRecordedResource, _function);
+    initWith(wrapIntoRecordedResource, function);
     final Runnable function1 = () -> {
       inner.setId("test");
     };
@@ -249,7 +237,7 @@ public class ChangeRecorderTest {
   void recordsOnResourceChildren() {
     final NonRoot inner = AllElementTypesCreators.aet.NonRoot();
     Resource createResource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       this.changeRecorder.addToRecording(it);
       final Runnable function1 = () -> {
         EList<EObject> contents = it.getContents();
@@ -274,7 +262,7 @@ public class ChangeRecorderTest {
       };
       this.recordChanges(function1);
     };
-    initWith(createResource, _function);
+    initWith(createResource, function);
     final Runnable function1 = () -> {
       inner.setId("test");
     };
@@ -289,7 +277,7 @@ public class ChangeRecorderTest {
     final NonRoot inner = AllElementTypesCreators.aet.NonRoot();
     this.changeRecorder.addToRecording(this.resourceSet);
     Resource createResource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       final Runnable function1 = () -> {
         EList<EObject> contents = it.getContents();
         Root root = AllElementTypesCreators.aet.Root();
@@ -313,7 +301,7 @@ public class ChangeRecorderTest {
       };
       this.recordChanges(function1);
     };
-    final Resource resource = initWith(createResource, _function);
+    final Resource resource = initWith(createResource, function);
     final Runnable function1 = () -> {
       inner.setId("test");
     };
@@ -336,10 +324,10 @@ public class ChangeRecorderTest {
   void recordsOnSetContainment() {
     final Root root = this.wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
     final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       root.setSingleValuedContainmentEReference(nonRoot);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     final Runnable function1 = () -> {
       nonRoot.setId("foobar");
     };
@@ -353,11 +341,11 @@ public class ChangeRecorderTest {
   void recordsOnAddedContainment() {
     final Root root = this.wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
     final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<NonRoot> multiValuedContainmentEReference = root.getMultiValuedContainmentEReference();
       multiValuedContainmentEReference.add(nonRoot);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     final Runnable function1 = () -> {
       nonRoot.setId("foobar");
     };
@@ -372,7 +360,7 @@ public class ChangeRecorderTest {
     final NonRoot savedNonRoot = AllElementTypesCreators.aet.NonRoot();
     Resource createResource = this.resourceSet
             .createResource(URI.createFileURI(testDir.resolve("test.aet").toString()));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       try {
         EList<EObject> contents = it.getContents();
         Root root = AllElementTypesCreators.aet.Root();
@@ -386,7 +374,7 @@ public class ChangeRecorderTest {
         throw new RuntimeException(e);
       }
     };
-    initWith(createResource, _function);
+    initWith(createResource, function);
     Root tempRoot = AllElementTypesCreators.aet.Root();
     final Consumer<Root> function1 = (Root it) -> {
       NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
@@ -420,12 +408,12 @@ public class ChangeRecorderTest {
     final Root root = this.<Root>wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
     final NonRoot nonRoot1 = AllElementTypesCreators.aet.NonRoot();
     final NonRoot nonRoot2 = AllElementTypesCreators.aet.NonRoot();
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<NonRoot> multiValuedContainmentEReference = root.getMultiValuedContainmentEReference();
       List<NonRoot> of = List.<NonRoot>of(nonRoot1, nonRoot2);
       Iterables.<NonRoot>addAll(multiValuedContainmentEReference, of);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     final Runnable function1 = () -> {
       nonRoot1.setId("foobar1");
       nonRoot2.setId("foobar2");
@@ -443,11 +431,11 @@ public class ChangeRecorderTest {
     final Resource resource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
     final Root root = AllElementTypesCreators.aet.Root();
     this.changeRecorder.addToRecording(resource);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<EObject> contents = resource.getContents();
       contents.add(root);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     final Runnable function1 = () -> {
       root.setId("foobar");
     };
@@ -464,10 +452,10 @@ public class ChangeRecorderTest {
     this.changeRecorder.addToRecording(resource);
     EList<EObject> contents = resource.getContents();
     contents.add(root);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EcoreUtil.delete(root);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     MatcherAssert.<TransactionalChange<EObject>>assertThat(this.changeRecorder.getChange(),
             ChangeRecorderTest.hasEChanges(
                     RemoveRootEObject.class,
@@ -481,12 +469,12 @@ public class ChangeRecorderTest {
     final Root root1 = AllElementTypesCreators.aet.Root();
     final Root root2 = AllElementTypesCreators.aet.Root();
     this.changeRecorder.addToRecording(resource);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<EObject> contents = resource.getContents();
       List<EObject> of = List.<EObject>of(root1, root2);
       Iterables.<EObject>addAll(contents, of);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     final Runnable function1 = () -> {
       root1.setId("foobar1");
       root2.setId("foobar2");
@@ -503,7 +491,7 @@ public class ChangeRecorderTest {
   void recordsOnLoadedObject(@TestProject final Path testProject) {
     final URI resourceUri = URI.createFileURI(testProject.resolve("test.aet").toString());
     Resource createResource = this.resourceSet.createResource(resourceUri);
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       try {
         EList<EObject> contents = it.getContents();
         Root root = AllElementTypesCreators.aet.Root();
@@ -517,7 +505,7 @@ public class ChangeRecorderTest {
         throw new RuntimeException(e);
       }
     };
-    initWith(createResource, _function);
+    initWith(createResource, function);
     this.resourceSet.getResources().clear();
     final Resource resource = this.resourceSet.createResource(resourceUri);
     this.changeRecorder.addToRecording(resource);
@@ -552,12 +540,12 @@ public class ChangeRecorderTest {
     if (isRecordingWhileAddingObject) {
       this.changeRecorder.endRecording();
     }
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<EObject> contents = resource.getContents();
       Root root = AllElementTypesCreators.aet.Root();
       contents.add(root);
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     MatcherAssert.<TransactionalChange<EObject>>assertThat(this.changeRecorder.getChange(),
             ChangeRecorderTest.hasEChanges(
                     CreateEObject.class,
@@ -573,7 +561,7 @@ public class ChangeRecorderTest {
             .createResource(URI
                     .createFileURI(testDir
                             .resolve("test.aet").toString()));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       EList<EObject> contents = it.getContents();
       Root withUuid = this.<Root>withUuid(AllElementTypesCreators.aet.Root());
       final Consumer<Root> function1 = (Root it1) -> {
@@ -583,7 +571,7 @@ public class ChangeRecorderTest {
       Root doubleArrow = initWith(withUuid, function1);
       contents.add(doubleArrow);
     };
-    final Resource resource = initWith(createResource, _function);
+    final Resource resource = initWith(createResource, function);
     final Runnable function1 = () -> {
       try {
         resource.delete(Map.of());
@@ -609,12 +597,12 @@ public class ChangeRecorderTest {
     final Resource resource1 = foreignResourceSet.createResource(URI.createURI("test://test1.aet"));
     final Resource resource2 = foreignResourceSet.createResource(URI.createURI("test://test2.aet"));
     this.changeRecorder.addToRecording(this.resourceSet);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<Resource> resources = this.resourceSet.getResources();
       List<Resource> of = List.<Resource>of(resource1, resource2);
       Iterables.<Resource>addAll(resources, of);
     };
-    this.recordIf(isRecordingWhileAddingObject, _function);
+    this.recordIf(isRecordingWhileAddingObject, function);
     final Runnable function1 = () -> {
       EList<EObject> contents = resource1.getContents();
       Root root = AllElementTypesCreators.aet.Root();
@@ -644,7 +632,7 @@ public class ChangeRecorderTest {
     final URI resourceUri = URI.createFileURI(testDir.resolve("test.aet").toString());
     Resource createResource = ResourceSetUtil.withGlobalFactories(new ResourceSetImpl())
             .createResource(resourceUri);
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       try {
         EList<EObject> contents = it.getContents();
         Root root = AllElementTypesCreators.aet.Root();
@@ -668,7 +656,7 @@ public class ChangeRecorderTest {
         throw new RuntimeException(e);
       }
     };
-    final Resource originalResource = initWith(createResource, _function);
+    final Resource originalResource = initWith(createResource, function);
     this.changeRecorder.addToRecording(this.resourceSet);
     final Runnable function1 = () -> {
       this.resourceSet.getResource(resourceUri, true);
@@ -693,7 +681,7 @@ public class ChangeRecorderTest {
     final URI resourceUri = URI.createFileURI(testDir.resolve("test.aet").toString());
     Resource createResource = ResourceSetUtil
             .withGlobalFactories(new ResourceSetImpl()).createResource(resourceUri);
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       try {
         EList<EObject> contents = it.getContents();
         Root root = AllElementTypesCreators.aet.Root();
@@ -717,7 +705,7 @@ public class ChangeRecorderTest {
         throw new RuntimeException(e);
       }
     };
-    final Resource originalResource = initWith(createResource, _function);
+    final Resource originalResource = initWith(createResource, function);
     this.changeRecorder.addToRecording(this.resourceSet);
     final Resource loadedResource = this.resourceSet.createResource(resourceUri);
     final Runnable function1 = () -> {
@@ -746,7 +734,7 @@ public class ChangeRecorderTest {
           @TestProject final Path testDir) {
     Resource createResource = ResourceSetUtil.withGlobalFactories(new ResourceSetImpl())
             .createResource(URI.createFileURI(testDir.resolve("test.aet").toString()));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       try {
         EList<EObject> contents = it.getContents();
         Root root = AllElementTypesCreators.aet.Root();
@@ -770,8 +758,8 @@ public class ChangeRecorderTest {
         throw new RuntimeException(e);
       }
     };
-    final Resource originalResource = initWith(createResource, _function);
-    final URI pathmapResourcesUri = URI.createURI("pathmap://CHANGE_RECORDER_TEST_MODELS/");
+    final Resource originalResource = initWith(createResource, function);
+    final URI pathmapResourcesUri = URI.createURI("pathmap://CHANGERECORDERTESTMODELS/");
     String string = testDir.toString();
     String plus = (string + "/");
     this.resourceSet.getURIConverter().getURIMap().put(
@@ -801,7 +789,7 @@ public class ChangeRecorderTest {
     this.changeRecorder.addToRecording(this.resourceSet);
     Resource createResource = this.resourceSet.createResource(
             URI.createFileURI(testDir.resolve("test.aet").toString()));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       try {
         EList<EObject> contents = it.getContents();
         Root root = AllElementTypesCreators.aet.Root();
@@ -825,7 +813,7 @@ public class ChangeRecorderTest {
         throw new RuntimeException(e);
       }
     };
-    final Resource resource = initWith(createResource, _function);
+    final Resource resource = initWith(createResource, function);
     final Runnable function1 = resource::unload;
     this.recordIf(isRecordingUnloadingResource, function1);
     MatcherAssert.assertThat(this.changeRecorder.getChange(), ChangeRecorderTest.hasNoChanges());
@@ -838,13 +826,13 @@ public class ChangeRecorderTest {
     final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
     Root wrapIntoRecordedResource
             = this.wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
-    final Consumer<Root> _function = (Root it) -> {
+    final Consumer<Root> function = (Root it) -> {
       final Runnable function1 = () -> {
         it.setSingleValuedContainmentEReference(nonRoot);
       };
       this.recordChanges(function1);
     };
-    final Root root = initWith(wrapIntoRecordedResource, _function);
+    final Root root = initWith(wrapIntoRecordedResource, function);
     final Runnable function1 = () -> {
       root.setSingleValuedContainmentEReference(null);
     };
@@ -863,14 +851,14 @@ public class ChangeRecorderTest {
     final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
     Root wrapIntoRecordedResource
             = this.<Root>wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
-    final Consumer<Root> _function = (Root it) -> {
+    final Consumer<Root> function = (Root it) -> {
       final Runnable function1 = () -> {
         EList<NonRoot> multiValuedContainmentEReference = it.getMultiValuedContainmentEReference();
         multiValuedContainmentEReference.add(nonRoot);
       };
       this.recordChanges(function1);
     };
-    final Root root = initWith(wrapIntoRecordedResource, _function);
+    final Root root = initWith(wrapIntoRecordedResource, function);
     final Runnable function1 = () -> {
       root.getMultiValuedContainmentEReference().clear();
     };
@@ -891,7 +879,7 @@ public class ChangeRecorderTest {
     final NonRoot nonRoot3 = AllElementTypesCreators.aet.NonRoot();
     Root wrapIntoRecordedResource
             = this.wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
-    final Consumer<Root> _function = (Root it) -> {
+    final Consumer<Root> function = (Root it) -> {
       final Runnable function1 = () -> {
         EList<NonRoot> multiValuedContainmentEReference = it.getMultiValuedContainmentEReference();
         List<NonRoot> of = List.<NonRoot>of(nonRoot1, nonRoot2, nonRoot3);
@@ -899,7 +887,7 @@ public class ChangeRecorderTest {
       };
       this.recordChanges(function1);
     };
-    final Root root = initWith(wrapIntoRecordedResource, _function);
+    final Root root = initWith(wrapIntoRecordedResource, function);
     final Runnable function1 = () -> {
       EList<NonRoot> multiValuedContainmentEReference = root.getMultiValuedContainmentEReference();
       List<NonRoot> of = List.<NonRoot>of(nonRoot1, nonRoot3);
@@ -1092,10 +1080,10 @@ public class ChangeRecorderTest {
   void removeAfterRemovedResource(final boolean isRecordingWhileRemovingObject) {
     this.changeRecorder.addToRecording(this.resourceSet);
     final Resource resource = this.resourceSet.createResource(URI.createURI("test://test1.aet"));
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       this.resourceSet.getResources().clear();
     };
-    this.recordIf(isRecordingWhileRemovingObject, _function);
+    this.recordIf(isRecordingWhileRemovingObject, function);
     final Runnable function1 = () -> {
       EList<EObject> contents = resource.getContents();
       Root root = AllElementTypesCreators.aet.Root();
@@ -1115,12 +1103,12 @@ public class ChangeRecorderTest {
     final Resource resource2 = this.resourceSet.createResource(URI.createURI("test://test2.aet"));
     final Resource resource3 = this.resourceSet.createResource(URI.createURI("test://test3.aet"));
     this.changeRecorder.addToRecording(this.resourceSet);
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       EList<Resource> resources = this.resourceSet.getResources();
       List<Resource> of = List.<Resource>of(resource1, resource3);
       Iterables.removeAll(resources, of);
     };
-    this.recordIf(isRecordingWhileRemovingObject, _function);
+    this.recordIf(isRecordingWhileRemovingObject, function);
     final Runnable function1 = () -> {
       EList<EObject> contents = resource1.getContents();
       Root root = AllElementTypesCreators.aet.Root();
@@ -1147,7 +1135,7 @@ public class ChangeRecorderTest {
   void removeAfterUnload(final boolean isRecordingWhileRemovingObject) {
     final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
     Resource createResource = this.resourceSet.createResource(URI.createURI("test://test1.aet"));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       this.changeRecorder.addToRecording(it);
       final Runnable function1 = () -> {
         EList<EObject> contents = it.getContents();
@@ -1160,7 +1148,7 @@ public class ChangeRecorderTest {
       };
       this.recordChanges(function1);
     };
-    final Resource resource = initWith(createResource, _function);
+    final Resource resource = initWith(createResource, function);
     final Runnable function1 = resource::unload;
     this.recordIf(isRecordingWhileRemovingObject, function1);
     final Runnable function2 = () -> {
@@ -1178,7 +1166,7 @@ public class ChangeRecorderTest {
   void removeAfterRemovedRoot(final boolean isRecordingWhileRemovingObject) {
     final Root root = AllElementTypesCreators.aet.Root();
     Resource createResource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       this.changeRecorder.addToRecording(it);
       final Runnable function1 = () -> {
         EList<EObject> contents = it.getContents();
@@ -1186,7 +1174,7 @@ public class ChangeRecorderTest {
       };
       this.recordChanges(function1);
     };
-    final Resource resource = initWith(createResource, _function);
+    final Resource resource = initWith(createResource, function);
     final Runnable function1 = () -> {
       resource.getContents().clear();
     };
@@ -1208,7 +1196,7 @@ public class ChangeRecorderTest {
     final Root root2 = AllElementTypesCreators.aet.Root();
     final Root root3 = AllElementTypesCreators.aet.Root();
     Resource createResource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       this.changeRecorder.addToRecording(it);
       final Runnable function1 = () -> {
         EList<EObject> contents = it.getContents();
@@ -1217,7 +1205,7 @@ public class ChangeRecorderTest {
       };
       this.recordChanges(function1);
     };
-    final Resource resource = initWith(createResource, _function);
+    final Resource resource = initWith(createResource, function);
     if (isRecordingWhileAddingObject) {
       this.changeRecorder.beginRecording();
     }
@@ -1244,13 +1232,13 @@ public class ChangeRecorderTest {
     final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
     Root wrapIntoRecordedResource
             = this.wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
-    final Consumer<Root> _function = (Root it) -> {
+    final Consumer<Root> function = (Root it) -> {
       final Runnable function1 = () -> {
         it.setSingleValuedContainmentEReference(nonRoot);
       };
       this.recordChanges(function1);
     };
-    final Root root = initWith(wrapIntoRecordedResource, _function);
+    final Root root = initWith(wrapIntoRecordedResource, function);
     this.changeRecorder.addToRecording(nonRoot);
     root.setSingleValuedContainmentEReference(null);
     final Runnable function1 = () -> {
@@ -1267,10 +1255,10 @@ public class ChangeRecorderTest {
   void dontRemoveExplicitlyAddedRoot() {
     final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
     Root rootTemp = AllElementTypesCreators.aet.Root();
-    final Consumer<Root> _function = (Root it) -> {
+    final Consumer<Root> function = (Root it) -> {
       it.setSingleValuedContainmentEReference(nonRoot);
     };
-    final Root root = initWith(rootTemp, _function);
+    final Root root = initWith(rootTemp, function);
     Resource createResource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
     final Consumer<Resource> function1 = (Resource it) -> {
       this.changeRecorder.addToRecording(it);
@@ -1301,12 +1289,12 @@ public class ChangeRecorderTest {
     final NonRoot nonRootToReplace = AllElementTypesCreators.aet.NonRoot();
     final NonRoot nonRootToMove = AllElementTypesCreators.aet.NonRoot();
     Root rootTemp = AllElementTypesCreators.aet.Root();
-    final Consumer<Root> _function = (Root it) -> {
+    final Consumer<Root> function = (Root it) -> {
       it.setSingleValuedContainmentEReference(nonRootToReplace);
       EList<NonRoot> multiValuedContainmentEReference = it.getMultiValuedContainmentEReference();
       multiValuedContainmentEReference.add(nonRootToMove);
     };
-    final Root root = initWith(rootTemp, _function);
+    final Root root = initWith(rootTemp, function);
     Resource createResource = this.resourceSet.createResource(URI.createURI("test://test.aet"));
     final Consumer<Resource> function1 = (Resource it) -> {
       this.changeRecorder.addToRecording(it);
@@ -1335,10 +1323,10 @@ public class ChangeRecorderTest {
   @DisplayName("resets the recorded changes after ending the recording")
   void resetsChangesAfterEndRecording() {
     final Root root = this.<Root>wrapIntoRecordedResource(AllElementTypesCreators.aet.Root());
-    final Runnable _function = () -> {
+    final Runnable function = () -> {
       root.setId("test");
     };
-    this.recordChanges(_function);
+    this.recordChanges(function);
     MatcherAssert.<TransactionalChange<EObject>>assertThat(
             this.changeRecorder.getChange(),
             ChangeRecorderTest.hasEChanges(ReplaceSingleValuedEAttribute.class));
@@ -1367,11 +1355,11 @@ public class ChangeRecorderTest {
   @DisplayName("refuses to record changes on a different resource set "
           + "than the one of the ID resolver")
   void differentResourceSet() {
-    final Executable _function = () -> {
+    final Executable function = () -> {
       ResourceSetImpl resourceSetImpl = new ResourceSetImpl();
       this.changeRecorder.addToRecording(resourceSetImpl);
     };
-    Assertions.<IllegalArgumentException>assertThrows(IllegalArgumentException.class, _function);
+    Assertions.<IllegalArgumentException>assertThrows(IllegalArgumentException.class, function);
   }
 
   @Test
@@ -1380,11 +1368,11 @@ public class ChangeRecorderTest {
   void resourceFromDifferentResourceSet() {
     final ResourceSet foreignResourceSet
             = ResourceSetUtil.withGlobalFactories(new ResourceSetImpl());
-    final Executable _function = () -> {
+    final Executable function = () -> {
       this.changeRecorder.addToRecording(
               foreignResourceSet.createResource(URI.createURI("test://test.aet")));
     };
-    Assertions.<IllegalArgumentException>assertThrows(IllegalArgumentException.class, _function);
+    Assertions.<IllegalArgumentException>assertThrows(IllegalArgumentException.class, function);
   }
 
   @Test
@@ -1395,11 +1383,11 @@ public class ChangeRecorderTest {
             = ResourceSetUtil.withGlobalFactories(new ResourceSetImpl());
     final Root root = AllElementTypesCreators.aet.Root();
     Resource createResource = foreignResourceSet.createResource(URI.createURI("test://test.aet"));
-    final Consumer<Resource> _function = (Resource it) -> {
+    final Consumer<Resource> function = (Resource it) -> {
       EList<EObject> contents = it.getContents();
       contents.add(root);
     };
-    final Resource foreignResource = initWith(createResource, _function);
+    final Resource foreignResource = initWith(createResource, function);
     final Executable function1 = () -> {
       this.changeRecorder.addToRecording(foreignResource);
     };
@@ -1412,10 +1400,10 @@ public class ChangeRecorderTest {
     final URI uri = URI.createURI("test://test.aet");
     final Resource resource
             = this.resourceSet.getResourceFactoryRegistry().getFactory(uri).createResource(uri);
-    final Executable _function = () -> {
+    final Executable function = () -> {
       this.changeRecorder.addToRecording(resource);
     };
-    Assertions.assertDoesNotThrow(_function);
+    Assertions.assertDoesNotThrow(function);
   }
 
   @Test
@@ -1427,8 +1415,8 @@ public class ChangeRecorderTest {
     MatcherAssert.<Boolean>assertThat(
             this.changeRecorder.isRecording(),
             CoreMatchers.<Boolean>is(Boolean.FALSE));
-    final Executable _function = this.changeRecorder::beginRecording;
-    Assertions.<IllegalStateException>assertThrows(IllegalStateException.class, _function);
+    final Executable function = this.changeRecorder::beginRecording;
+    Assertions.<IllegalStateException>assertThrows(IllegalStateException.class, function);
     final Executable function1 = this.changeRecorder::endRecording;
     Assertions.<IllegalStateException>assertThrows(IllegalStateException.class, function1);
     final Executable function2 = this.changeRecorder::getChange;
@@ -1447,8 +1435,8 @@ public class ChangeRecorderTest {
   @DisplayName("can be closed twice")
   void closeTwice() {
     this.changeRecorder.close();
-    final Executable _function = this.changeRecorder::close;
-    Assertions.assertDoesNotThrow(_function);
+    final Executable function = this.changeRecorder::close;
+    Assertions.assertDoesNotThrow(function);
   }
 
   private static ChangeRecorderTest.EChangeSequenceMatcher hasEChanges(
@@ -1466,11 +1454,7 @@ public class ChangeRecorderTest {
   }
 
   private <O extends EObject> O withUuid(final O eObject) {
-    O xblockexpression = null;
-    {
-      this.uuidResolver.registerEObject(eObject);
-      xblockexpression = eObject;
-    }
-    return xblockexpression;
+    this.uuidResolver.registerEObject(eObject);
+    return eObject;
   }
 }

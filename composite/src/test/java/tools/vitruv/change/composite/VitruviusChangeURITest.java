@@ -2,9 +2,6 @@ package tools.vitruv.change.composite;
 
 import allElementTypes.NonRoot;
 import allElementTypes.Root;
-import java.util.function.Consumer;
-import org.eclipse.emf.common.util.EList;
-import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.junit.jupiter.api.Assertions;
@@ -22,20 +19,9 @@ public class VitruviusChangeURITest extends ChangeDescription2ChangeTransformati
   void createModelElements() {
     final Resource resource = this.resourceAt("test");
     final Root root = AllElementTypesCreators.aet.Root();
-    final Consumer<Resource> _function = (Resource it) -> {
-      EList<EObject> contents;
-      contents = it.getContents();
-      NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
-      nonRoot.setId("NonRoot");
-      root.setId("Root");
-      root.setSingleValuedContainmentEReference(nonRoot);
-      contents.add(root);
-    };
-    final TransactionalChange<EObject> result = this.<Resource>recordComposite(resource, _function);
-    final Consumer<URI> _function_1 = (URI it) -> {
-      Assertions.assertEquals(it, resource.getURI());
-    };
-    result.getChangedURIs().forEach(_function_1);
+    final TransactionalChange<EObject> result =
+            this.recordComposite(resource, it -> addRootWithNonRoot(it, root));
+    result.getChangedURIs().forEach(uri -> Assertions.assertEquals(resource.getURI(), uri));
   }
 
   @Test
@@ -43,31 +29,23 @@ public class VitruviusChangeURITest extends ChangeDescription2ChangeTransformati
   void deleteModel() {
     final Resource resource = this.resourceAt("test");
     final Root root = AllElementTypesCreators.aet.Root();
-    final Consumer<Resource> _function = (Resource it) -> {
-      EList<EObject> contents;
-      contents = it.getContents();
-      NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
-      nonRoot.setId("NonRoot");
-      root.setId("Root");
-      root.setSingleValuedContainmentEReference(nonRoot);
-      contents.add(root);
-    };
-    this.<Resource>recordComposite(resource, _function);
-    final Consumer<Resource> _function_1 = (Resource it) -> {
+    this.recordComposite(resource, it -> addRootWithNonRoot(it, root));
+    final TransactionalChange<EObject> result = this.recordComposite(resource, it -> {
       try {
         it.delete(null);
       } catch (Throwable e) {
         throw new RuntimeException(e);
       }
-    };
-    final TransactionalChange<EObject> result = this.recordComposite(resource, _function_1);
-    final Consumer<EObject> _function_2 = (EObject it) -> {
-      Assertions.assertTrue(it.eIsProxy());
-    };
-    resource.getAllContents().forEachRemaining(_function_2);
-    final Consumer<URI> _function_3 = (URI it) -> {
-      Assertions.assertEquals(it, resource.getURI());
-    };
-    result.getChangedURIs().forEach(_function_3);
+    });
+    resource.getAllContents().forEachRemaining(it -> Assertions.assertTrue(it.eIsProxy()));
+    result.getChangedURIs().forEach(uri -> Assertions.assertEquals(resource.getURI(), uri));
+  }
+
+  private static void addRootWithNonRoot(final Resource resource, final Root root) {
+    final NonRoot nonRoot = AllElementTypesCreators.aet.NonRoot();
+    nonRoot.setId("NonRoot");
+    root.setId("Root");
+    root.setSingleValuedContainmentEReference(nonRoot);
+    resource.getContents().add(root);
   }
 }

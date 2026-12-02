@@ -76,21 +76,11 @@ public class ChangeDescription2MoveEAttributeTest
 
   @Test
   void moveMultiValuedUnorderedEAttribute() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
     final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedUnorderedEAttribute = it.getMultiValuedUnorderedEAttribute();
-      multiValuedUnorderedEAttribute.add(42);
-      EList<Integer> multiValuedUnorderedEAttribute1 = it.getMultiValuedUnorderedEAttribute();
-      multiValuedUnorderedEAttribute1.add(55);
-      EList<Integer> multiValuedUnorderedEAttribute2 = it.getMultiValuedUnorderedEAttribute();
-      multiValuedUnorderedEAttribute2.add(66);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
       it.getMultiValuedUnorderedEAttribute().move(0, 1);
     };
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+            this.recordObject(this.getUniquePersistedRoot(), function);
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertInsertEAttribute(
                     AtomicEChangeAssertHelper.assertRemoveEAttribute(

@@ -114,7 +114,6 @@ public abstract class ChangeDescription2ChangeTransformationTest {
     this.changeResolver.assignIds(this.changeRecorder.getChange());
     final Function<Consumer<VitruviusChange<Uuid>>, TransactionalChange<EObject>> function =
         (Consumer<VitruviusChange<Uuid>> validationCallback) -> {
-          TransactionalChange<EObject> xblockexpression = null;
           {
             this.startRecording(objectToRecord);
             operationToRecord.accept(objectToRecord);
@@ -123,9 +122,8 @@ public abstract class ChangeDescription2ChangeTransformationTest {
             final VitruviusChange<Uuid> unresolvedChange =
                 this.changeResolver.assignIds(recordedChange);
             validationCallback.accept(unresolvedChange);
-            xblockexpression = recordedChange;
+            return recordedChange;
           }
-          return xblockexpression;
         };
     final TransactionalChange<EObject> recordedChange =
         this.validateChange(function);
@@ -163,8 +161,7 @@ public abstract class ChangeDescription2ChangeTransformationTest {
    */
   protected Root getUniquePersistedRoot() {
     final Resource resource = this.resourceAt("dummy");
-    boolean isEmpty = resource.getContents().isEmpty();
-    if (isEmpty) {
+    if (resource.getContents().isEmpty()) {
       final Root root = AllElementTypesCreators.aet.Root();
       EList<EObject> contents = resource.getContents();
       contents.add(root);
@@ -227,12 +224,10 @@ public abstract class ChangeDescription2ChangeTransformationTest {
   private static HashMap<Resource, Resource> copyTo(
       final ResourceSet original, final ResourceSet target) {
     HashMap<Resource, Resource> resourceMapping = new HashMap<Resource, Resource>();
-    EList<Resource> resources = original.getResources();
-    for (final Resource originalResource : resources) {
+    for (final Resource originalResource : original.getResources()) {
       {
         final Resource comparisonResource = target.createResource(originalResource.getURI());
-        boolean isEmpty = originalResource.getContents().isEmpty();
-        if (!isEmpty) {
+        if (!originalResource.getContents().isEmpty()) {
           EList<EObject> contents = comparisonResource.getContents();
           Collection<EObject> copyAll = EcoreUtil.copyAll(originalResource.getContents());
           Iterables.addAll(contents, copyAll);
@@ -244,13 +239,11 @@ public abstract class ChangeDescription2ChangeTransformationTest {
   }
 
   private static void assertContains(final ResourceSet first, final ResourceSet second) {
-    EList<Resource> resources = second.getResources();
-    for (final Resource originalResource : resources) {
+    for (final Resource originalResource : second.getResources()) {
       {
         final Resource comparisonResource = first.getResource(originalResource.getURI(), false);
         Assertions.assertNotNull(comparisonResource);
-        boolean isEmpty = originalResource.getContents().isEmpty();
-        if (!isEmpty) {
+        if (!originalResource.getContents().isEmpty()) {
           MatcherAssert.assertThat(
               ResourceUtil.getFirstRootEObject(comparisonResource),
               ModelMatchers.equalsDeeply(
