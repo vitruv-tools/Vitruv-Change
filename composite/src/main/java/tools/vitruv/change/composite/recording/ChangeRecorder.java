@@ -156,18 +156,16 @@ public class ChangeRecorder implements AutoCloseable {
 
     private Iterable<? extends EChange<EObject>> extractRelevantChanges(
             final Notification notification) {
-      Iterable<? extends EChange<EObject>> xifexpression = null;
+      Iterable<? extends EChange<EObject>> changes = null;
       if ((this.affectsLoadingResource(notification)
               || this.affectsUnloadingResource(notification))) {
-        xifexpression = List.of();
+        changes = List.of();
       } else {
         NotificationInfo notificationInfo = new NotificationInfo(notification);
-        xifexpression = this.outer.converter.convert(notificationInfo);
+        changes = this.outer.converter.convert(notificationInfo);
       }
-      final Iterable<? extends EChange<EObject>> changes = xifexpression;
-      boolean isEmpty = Iterables.isEmpty(changes);
-      if (!isEmpty) {
-        final Consumer<EChange<EObject>> _function = (EChange<EObject> it) -> {
+      if (!Iterables.isEmpty(changes)) {
+        final Consumer<EChange<EObject>> function = (EChange<EObject> it) -> {
           if (it instanceof EObjectAddedEChange) {
             EObject newValue = ((EObjectAddedEChange<EObject>) it).getNewValue();
             this.outer.existingObjects.add(newValue);
@@ -177,7 +175,7 @@ public class ChangeRecorder implements AutoCloseable {
             }
           }
         };
-        changes.forEach(_function);
+        changes.forEach(function);
       }
       return changes;
     }
@@ -197,34 +195,16 @@ public class ChangeRecorder implements AutoCloseable {
     }
 
     private boolean affectsLoadingResource(final Notification notification) {
-      EObject xifexpression = null;
-      Object newValue = notification.getNewValue();
-      if ((newValue instanceof EObject)) {
-        Object newValue1 = notification.getNewValue();
-        xifexpression = ((EObject) newValue1);
-      }
-      final EObject newEObject = xifexpression;
-      boolean and = false;
-      Resource eResource = null;
-      if (newEObject != null) {
-        eResource = newEObject.eResource();
-      }
-      boolean tripleNotEquals = (eResource != null);
-
-      if (tripleNotEquals) {
-        and = this.currentlyLoadingResources.contains(newEObject.eResource());
-      }
-      return and;
+      return notification.getNewValue() instanceof EObject newEObject
+              && newEObject.eResource() != null
+              && this.currentlyLoadingResources.contains(newEObject.eResource());
     }
 
     private boolean affectsUnloadingResource(final Notification notification) {
-      Object notifier = notification.getNotifier();
-      if ((notifier instanceof Resource)) {
-        Object notifier1 = notification.getNotifier();
-        final Resource resource = ((Resource) notifier1);
+      if ((notification.getNotifier() instanceof Resource resource)) {
         final ResourceSet resourceSet = resource.getResourceSet();
-        return (((!resource.isLoaded()) && (resourceSet != null))
-                && resourceSet.getURIConverter().exists(resource.getURI(), Map.of()));
+        return !resource.isLoaded() && (resourceSet != null)
+                && resourceSet.getURIConverter().exists(resource.getURI(), Map.of());
       } else {
         return false;
       }
@@ -232,13 +212,11 @@ public class ChangeRecorder implements AutoCloseable {
 
     private void infect(final Object newValue) {
       if (newValue != null) {
-        final Predicate<Notifier> _function = (Notifier it) -> {
-          boolean xblockexpression = false;
+        final Predicate<Notifier> function = (Notifier it) -> {
           this.outer.toDesinfect.remove(it);
-          xblockexpression = this.outer.addAdapter(it);
-          return xblockexpression;
+          return this.outer.addAdapter(it);
         };
-        ChangeRecorder.recursively(((Notifier) newValue), _function);
+        ChangeRecorder.recursively(((Notifier) newValue), function);
       }
     }
 
@@ -321,8 +299,7 @@ public class ChangeRecorder implements AutoCloseable {
     Preconditions.<Notifier>checkNotNull(notifier, "notifier");
     Preconditions.checkArgument(this.isInOurResourceSet(notifier),
             "cannot record changes in a different resource set!");
-    boolean add = this.rootObjects.add(notifier);
-    if (add) {
+    if (this.rootObjects.add(notifier)) {
       ChangeRecorder.recursively(notifier, it -> {
         if (it instanceof EObject eObject) {
           this.existingObjects.add(eObject);
@@ -340,10 +317,9 @@ public class ChangeRecorder implements AutoCloseable {
    */
   public void removeFromRecording(final Notifier notifier) {
     this.checkNotDisposed();
-    Preconditions.<Notifier>checkNotNull(notifier, "notifier");
+    Preconditions.checkNotNull(notifier, "notifier");
     this.rootObjects.remove(notifier);
-    final Predicate<Notifier> _function = this::removeAdapter;
-    ChangeRecorder.recursively(notifier, _function);
+    ChangeRecorder.recursively(notifier, this::removeAdapter);
   }
 
   /**
@@ -375,14 +351,14 @@ public class ChangeRecorder implements AutoCloseable {
   public void close() {
     this.isRecording = false;
     this.resultChanges = null;
-    final Set<Notifier> rootCopy = Set.<Notifier>copyOf(this.rootObjects);
+    final Set<Notifier> rootCopy = Set.copyOf(this.rootObjects);
     this.rootObjects.clear();
     this.existingObjects.clear();
-    final Consumer<Notifier> _function = (Notifier it) -> {
+    final Consumer<Notifier> function = (Notifier it) -> {
       final Predicate<Notifier> function1 = this::removeAdapter;
       ChangeRecorder.recursively(it, function1);
     };
-    rootCopy.forEach(_function);
+    rootCopy.forEach(function);
   }
 
   private void checkNotDisposed() {
@@ -584,13 +560,8 @@ public class ChangeRecorder implements AutoCloseable {
   }
 
   private boolean addAdapter(final Notifier notifier) {
-    boolean xblockexpression = false;
-
     final EList<Adapter> eAdapters = notifier.eAdapters();
-    xblockexpression = ((!eAdapters.contains(this.recordingAdapter))
-            && eAdapters.add(this.recordingAdapter));
-
-    return xblockexpression;
+    return  !eAdapters.contains(this.recordingAdapter);
   }
 
   private boolean isInOurResourceSet(final Notifier notifier) {

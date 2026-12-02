@@ -77,10 +77,10 @@ final class NotificationToEChangeConverter {
     final EObject container = eObject.eContainer();
     final EReference containmentFeature = eObject.eContainmentFeature();
     if (containmentFeature.isMany()) {
-      return this.changeFactory.<EObject>createRemoveReferenceChange(
+      return this.changeFactory.createRemoveReferenceChange(
           container, containmentFeature, eObject, index);
     }
-    return this.changeFactory.<EObject>createReplaceSingleReferenceChange(
+    return this.changeFactory.createReplaceSingleReferenceChange(
         container, containmentFeature, eObject, null);
   }
 
@@ -242,10 +242,10 @@ final class NotificationToEChangeConverter {
           final NotificationInfo notification) {
     Object oldValue = notification.getOldValue();
     RemoveEAttributeValue<EObject, Object> createRemoveAttributeChange = this.changeFactory
-        .<EObject, Object>createRemoveAttributeChange(notification.getNotifierModelElement(),
+        .createRemoveAttributeChange(notification.getNotifierModelElement(),
             notification.getAttribute(), (Integer) oldValue, notification.getNewValue());
     InsertEAttributeValue<EObject, Object> createInsertAttributeChange = this.changeFactory
-        .<EObject, Object>createInsertAttributeChange(notification.getNotifierModelElement(),
+        .createInsertAttributeChange(notification.getNotifierModelElement(),
             notification.getAttribute(), notification.getPosition(), notification.getNewValue());
     return List.of(createRemoveAttributeChange, createInsertAttributeChange);
   }
@@ -254,13 +254,13 @@ final class NotificationToEChangeConverter {
           final NotificationInfo notification) {
     Object oldValue = notification.getOldValue();
     RemoveEReference<EObject> createRemoveReferenceChange =
-            this.changeFactory.<EObject>createRemoveReferenceChange(
+            this.changeFactory.createRemoveReferenceChange(
                     notification.getNotifierModelElement(),
                     notification.getReference(),
                     notification.getNewModelElementValue(),
             (Integer) oldValue);
     InsertEReference<EObject> createInsertReferenceChange =
-            this.changeFactory.<EObject>createInsertReferenceChange(
+            this.changeFactory.createInsertReferenceChange(
                     notification.getNotifierModelElement(),
                     notification.getReference(),
                     notification.getNewModelElementValue(),
@@ -271,111 +271,52 @@ final class NotificationToEChangeConverter {
   private Iterable<? extends EChange<EObject>> handleSetAttribute(
           final NotificationInfo notification) {
     final EAttribute attribute = notification.getAttribute();
-    if (attribute == null) {
-      return List.of();
-    }
-
-    Iterable<? extends EChange<EObject>> switchResult = null;
-    boolean matched = false;
-    boolean isMany = attribute.isMany();
-    if (!isMany) {
-      matched = true;
-      switchResult = this.handleReplaceAttribute(notification);
-    }
-    if (!matched && (notification.getOldValue() != null) && (notification.getNewValue() != null)) {
-      matched = true;
-      List<EChange<EObject>> handleRemoveAttribute = this.handleRemoveAttribute(notification);
-      List<InsertEAttributeValue<EObject, Object>> handleInsertAttribute =
-              this.handleInsertAttribute(notification);
-      switchResult = Iterables.concat(handleRemoveAttribute, handleInsertAttribute);
-    }
-    if (!matched) {
-      Object newValue = notification.getNewValue();
-      boolean tripleNotEquals = (newValue != null);
-      if (tripleNotEquals) {
-        matched = true;
-        switchResult = this.handleInsertAttribute(notification);
-      }
-    }
-    if (!matched) {
-      Object oldValue = notification.getOldValue();
-      boolean tripleNotEquals1 = (oldValue != null);
-      if (tripleNotEquals1) {
-        matched = true;
-        switchResult = this.handleRemoveAttribute(notification);
-      }
-    }
-    if (!matched) {
-      switchResult = List.of();
-    }
-    return switchResult;
+    return switch (notification) {
+      case NotificationInfo n when attribute == null -> List.of();
+      case NotificationInfo n when !attribute.isMany() -> this.handleReplaceAttribute(n);
+      case NotificationInfo n when n.getOldValue() != null && n.getNewValue() != null ->
+          Iterables.concat(this.handleRemoveAttribute(n), this.handleInsertAttribute(n));
+      case NotificationInfo n when n.getNewValue() != null -> this.handleInsertAttribute(n);
+      case NotificationInfo n when n.getOldValue() != null -> this.handleRemoveAttribute(n);
+      default -> List.of();
+    };
   }
 
   private Iterable<? extends EChange<EObject>> handleSetReference(
           final NotificationInfo notification) {
-    Iterable<? extends EChange<EObject>> switchResult = null;
-    boolean matched = false;
-    boolean isMany = notification.getReference().isMany();
-    if (!isMany) {
-      matched = true;
-      switchResult = this.handleReplaceReference(notification);
-    }
-    if (!matched && (notification.getOldValue() != null) && (notification.getNewValue() != null)) {
-      matched = true;
-      Iterable<? extends EChange<EObject>> handleRemoveReference =
-              this.handleRemoveReference(notification);
-      Iterable<? extends EChange<EObject>> handleInsertReference =
-              this.handleInsertReference(notification);
-      switchResult = Iterables.concat(handleRemoveReference, handleInsertReference);
-    }
-    if (!matched) {
-      Object newValue = notification.getNewValue();
-      boolean tripleNotEquals = (newValue != null);
-      if (tripleNotEquals) {
-        matched = true;
-        switchResult = this.handleInsertReference(notification);
-      }
-    }
-    if (!matched) {
-      Object oldValue = notification.getOldValue();
-      boolean tripleNotEquals1 = (oldValue != null);
-      if (tripleNotEquals1) {
-        matched = true;
-        switchResult = this.handleRemoveReference(notification);
-      }
-    }
-    if (!matched) {
-      switchResult = List.of();
-    }
-    return switchResult;
+    return switch (notification) {
+      case NotificationInfo n when !n.getReference().isMany() ->
+          this.handleReplaceReference(n);
+      case NotificationInfo n when n.getOldValue() != null && n.getNewValue() != null ->
+          Iterables.concat(this.handleRemoveReference(n), this.handleInsertReference(n));
+      case NotificationInfo n when n.getNewValue() != null ->
+          this.handleInsertReference(n);
+      case NotificationInfo n when n.getOldValue() != null ->
+          this.handleRemoveReference(n);
+      default -> List.of();
+    };
   }
 
   private Iterable<? extends EChange<EObject>> handleUnsetAttribute(
           final NotificationInfo notification) {
-    Iterable<? extends EChange<EObject>> xifexpression = null;
-    boolean isMany = notification.getAttribute().isMany();
-    if (!isMany) {
-      xifexpression = this.handleSetAttribute(notification);
+    if (!notification.getAttribute().isMany()) {
+      return this.handleSetAttribute(notification);
     } else {
-      xifexpression = List.of(
+      return List.of(
           this.changeFactory.createUnsetFeatureChange(notification.getNotifierModelElement(),
               notification.getAttribute()));
     }
-    return xifexpression;
   }
 
   private Iterable<? extends EChange<EObject>> handleUnsetReference(
           final NotificationInfo notification) {
-    Iterable<? extends EChange<EObject>> xifexpression = null;
-    boolean isMany = notification.getReference().isMany();
-    if (!isMany) {
-      xifexpression = this.handleSetReference(notification);
+    if (!notification.getReference().isMany()) {
+      return this.handleSetReference(notification);
     } else {
-      xifexpression = List.of(
+      return List.of(
           this.changeFactory.createUnsetFeatureChange(notification.getNotifierModelElement(),
               notification.getReference()));
     }
-    return xifexpression;
   }
 
   private Iterable<? extends EChange<EObject>> handleReplaceAttribute(
@@ -409,13 +350,8 @@ final class NotificationToEChangeConverter {
 
   private Iterable<? extends EChange<EObject>> handleMultiRemoveAttribute(
           final NotificationInfo notification) {
-    Iterable<? extends EChange<EObject>> xifexpression;
-    Object newValue = notification.getNewValue();
-    boolean tripleEquals = (newValue == null);
-    if (tripleEquals) {
-      Iterable<? extends EChange<EObject>> xblockexpression;
-      Object oldValue = notification.getOldValue();
-      final List<?> oldValues = ((List<?>) oldValue);
+    if (notification.getNewValue() == null) {
+      final List<?> oldValues = ((List<?>) notification.getOldValue());
       List<RemoveEAttributeValue<EObject, Object>> mapped = new ArrayList<>();
       for (int i = 0; i < oldValues.size(); i++) {
         Object value = oldValues.get(oldValues.size() - 1 - i);
@@ -426,13 +362,10 @@ final class NotificationToEChangeConverter {
                         notification.getAttribute(),
                         valueIndex, value));
       }
-      xblockexpression = this.addUnsetChangeIfNecessary(mapped, notification);
-
-      xifexpression = xblockexpression;
+      return this.addUnsetChangeIfNecessary(mapped, notification);
     } else {
-      xifexpression = this.unsetChangeOrEmpty(notification);
+      return this.unsetChangeOrEmpty(notification);
     }
-    return xifexpression;
   }
 
   private Iterable<? extends EChange<EObject>> handleRemoveReference(
@@ -448,13 +381,8 @@ final class NotificationToEChangeConverter {
 
   private Iterable<? extends EChange<EObject>> handleMultiRemoveReference(
       final NotificationInfo notification) {
-    Iterable<? extends EChange<EObject>> xifexpression;
-    Object newValue = notification.getNewValue();
-    boolean tripleEquals = (newValue == null);
-    if (tripleEquals) {
-      Iterable<? extends EChange<EObject>> xblockexpression;
-      Object oldValue = notification.getOldValue();
-      final List<?> oldValues = (List<?>) oldValue;
+    if (notification.getNewValue() == null) {
+      final List<?> oldValues = (List<?>) notification.getOldValue();
       List<RemoveEReference<EObject>> mapped = new ArrayList<>();
       for (int i = 0; i < oldValues.size(); i++) {
         EObject value = (EObject) oldValues.get(oldValues.size() - 1 - i);
@@ -464,13 +392,10 @@ final class NotificationToEChangeConverter {
                         notification.getReference(),
                         value, valueIndex));
       }
-      xblockexpression = this.addUnsetChangeIfNecessary(mapped, notification);
-
-      xifexpression = xblockexpression;
+      return this.addUnsetChangeIfNecessary(mapped, notification);
     } else {
-      xifexpression = this.unsetChangeOrEmpty(notification);
+      return this.unsetChangeOrEmpty(notification);
     }
-    return xifexpression;
   }
 
   private List<InsertEAttributeValue<EObject, Object>> handleInsertAttribute(
@@ -496,7 +421,7 @@ final class NotificationToEChangeConverter {
   private Iterable<? extends EChange<EObject>> handleInsertReference(
           final NotificationInfo notification) {
     return this.surroundWithCreateAndFeatureChangesIfNecessary(
-        this.changeFactory.<EObject>createInsertReferenceChange(
+        this.changeFactory.createInsertReferenceChange(
                 notification.getNotifierModelElement(),
                 notification.getReference(),
                 notification.getNewModelElementValue(),
@@ -505,10 +430,10 @@ final class NotificationToEChangeConverter {
 
   private Iterable<? extends EChange<EObject>> handleMultiInsertReference(
       final NotificationInfo notification) {
-    List<?> newValue = ((List<?>) notification.getNewValue());
+    List<?> newValues = ((List<?>) notification.getNewValue());
     List<EChange<EObject>> result = new ArrayList<>();
-    for (int i = 0; i < newValue.size(); i++) {
-      EObject value = (EObject) newValue.get(i);
+    for (int i = 0; i < newValues.size(); i++) {
+      EObject value = (EObject) newValues.get(i);
       Iterables.addAll(result, this.surroundWithCreateAndFeatureChangesIfNecessary(
           this.changeFactory.createInsertReferenceChange(
               notification.getNotifierModelElement(), notification.getReference(),
@@ -520,7 +445,7 @@ final class NotificationToEChangeConverter {
   private Iterable<? extends EChange<EObject>> handleInsertRootChange(
           final NotificationInfo notification) {
     return this.surroundWithCreateAndFeatureChangesIfNecessary(
-            this.changeFactory.<EObject>createInsertRootChange(
+            this.changeFactory.createInsertRootChange(
                     notification.getNewModelElementValue(),
                     notification.getNotifierResource(),
                     notification.getPosition()));
@@ -528,10 +453,10 @@ final class NotificationToEChangeConverter {
 
   private List<EChange<EObject>> handleMultiInsertRootChange(
           final NotificationInfo notification) {
-    List<?> newValue = ((List<?>) notification.getNewValue());
+    List<?> newValues = ((List<?>) notification.getNewValue());
     List<EChange<EObject>> result = new ArrayList<>();
-    for (int i = 0; i < newValue.size(); i++) {
-      EObject value = (EObject) newValue.get(i);
+    for (int i = 0; i < newValues.size(); i++) {
+      EObject value = (EObject) newValues.get(i);
       Iterables.addAll(result, this.surroundWithCreateAndFeatureChangesIfNecessary(
           this.changeFactory.createInsertRootChange(
               value, notification.getNotifierResource(), notification.getInitialIndex() + i)));
@@ -549,9 +474,7 @@ final class NotificationToEChangeConverter {
 
   private List<RemoveRootEObject<EObject>> handleMultiRemoveRootChange(
           final NotificationInfo notification) {
-    List<RemoveRootEObject<EObject>> xblockexpression = null;
-    Object oldValue = notification.getOldValue();
-    final List<?> oldValues = ((List<?>) oldValue);
+    final List<?> oldValues = ((List<?>) notification.getOldValue());
     List<RemoveRootEObject<EObject>> mapped = new ArrayList<>();
     for (int i = 0; i < oldValues.size(); i++) {
       EObject value = (EObject) oldValues.get(oldValues.size() - 1 - i);
@@ -559,16 +482,12 @@ final class NotificationToEChangeConverter {
       mapped.add(this.changeFactory
               .createRemoveRootChange(value, notification.getNotifierResource(), valueIndex));
     }
-    xblockexpression = mapped;
-
-    return xblockexpression;
+    return mapped;
   }
 
   private Iterable<? extends EChange<EObject>> handleSetUriChange(
           final NotificationInfo notification) {
-    Iterable<EChange<EObject>> xblockexpression;
-    Object oldValue = notification.getOldValue();
-    final URI oldUri = ((URI) oldValue);
+    final URI oldUri = ((URI) notification.getOldValue());
     List<EObject> contents = new ArrayList<>(notification.getNotifierResource().getContents());
     List<RemoveRootEObject<EObject>> removeChanges = new ArrayList<>();
     for (int i = 0; i < contents.size(); i++) {
@@ -588,9 +507,7 @@ final class NotificationToEChangeConverter {
               value, notification.getNotifierResource(),
                               notification.getInitialIndex() + i)));
     }
-    xblockexpression = Iterables.<EChange<EObject>>concat(removeChanges, insertChanges);
-
-    return xblockexpression;
+    return Iterables.concat(removeChanges, insertChanges);
   }
 
   private Iterable<? extends EChange<EObject>> allAdditiveChangesForChangeRelevantFeatures(
@@ -599,28 +516,24 @@ final class NotificationToEChangeConverter {
             EChangeCreationUtil::createAdditiveEChangeForAttribute;
     final BiFunction<EObject, EReference, Iterable<? extends EChange<EObject>>> function1 =
             (EObject object, EReference reference) -> {
-              List<? extends EChange<EObject>> xifexpression = null;
-              boolean isContainment = reference.isContainment();
-              if (isContainment) {
+              if (reference.isContainment()) {
                 final Predicate<EObject> function2 = (EObject referencedObject) ->
                         this.isCreateChange.test(object, referencedObject);
-                xifexpression = EChangeCreationUtil
+                return EChangeCreationUtil
                         .createAdditiveEChangeForReferencedObject(object, reference, function2);
               }
-              return xifexpression;
+              return null;
             };
     Iterable<? extends EChange<EObject>> walkChangeRelevantFeatures = NotificationToEChangeConverter
         .walkChangeRelevantFeatures(change.getNewValue(), function, function1);
     final BiFunction<EObject, EReference, Iterable<? extends EChange<EObject>>> function2 =
             (EObject object, EReference reference) -> {
-              List<? extends EChange<EObject>> xifexpression = null;
-              boolean isContainment = reference.isContainment();
-              if (!isContainment) {
+              if (!reference.isContainment()) {
                 final Predicate<EObject> function3 = (EObject it) -> Boolean.FALSE;
-                xifexpression = EChangeCreationUtil
+                return EChangeCreationUtil
                         .createAdditiveEChangeForReferencedObject(object, reference, function3);
               }
-              return xifexpression;
+              return null;
             };
     Iterable<? extends EChange<EObject>> walkChangeRelevantFeatures1 =
             NotificationToEChangeConverter
@@ -708,9 +621,9 @@ final class NotificationToEChangeConverter {
       final NotificationInfo notification) {
     if (notification.wasUnset()) {
       List<UnsetFeature<EObject, EStructuralFeature>> of = List.of(
-          this.changeFactory.<EObject, EStructuralFeature>createUnsetFeatureChange(
+          this.changeFactory.createUnsetFeatureChange(
               notification.getNotifierModelElement(), notification.getStructuralFeature()));
-      return Iterables.<EChange<EObject>>concat(changes, of);
+      return Iterables.concat(changes, of);
     }
     return changes;
   }
@@ -733,7 +646,7 @@ final class NotificationToEChangeConverter {
       switchResult = ((UpdateReferenceEChange<EObject>) change).getAffectedElement();
     }
     final EObject affectedElement = switchResult;
-    if (Boolean.TRUE.equals(this.isCreateChange.test(affectedElement, change.getNewValue()))) {
+    if (this.isCreateChange.test(affectedElement, change.getNewValue())) {
       final CreateEObject<EObject> createChange = this.changeFactory
               .createCreateEObjectChange(change.getNewValue());
       List<EChange<EObject>> of = List.of(createChange, change);
@@ -741,7 +654,7 @@ final class NotificationToEChangeConverter {
               this.allAdditiveChangesForChangeRelevantFeatures(change);
       return Iterables.concat(of, allAdditiveChangesForChangeRelevantFeatures);
     }
-    return List.<EObjectAddedEChange<EObject>>of(change);
+    return List.of(change);
   }
 
   public NotificationToEChangeConverter(

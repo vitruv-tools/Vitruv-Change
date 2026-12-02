@@ -26,15 +26,13 @@ final class EChangeCreationUtil {
   public static <A extends EObject> List<AdditiveAttributeEChange<EObject,
           ?>> createAdditiveEChangeForAttribute(
       final A affectedEObject, final EAttribute affectedAttribute) {
-    List<AdditiveAttributeEChange<EObject, ?>> xifexpression = null;
-    boolean isMany = affectedAttribute.isMany();
-    if (isMany) {
+    if (affectedAttribute.isMany()) {
       final List<?> featureValues = EObjectUtil.getFeatureValues(
               affectedEObject,
               affectedAttribute);
-      final List<AdditiveAttributeEChange<EObject, ?>> _result = new ArrayList<>();
+      final List<AdditiveAttributeEChange<EObject, ?>> result = new ArrayList<>();
       for (int i = 0; i < featureValues.size(); i++) {
-        _result.add((AdditiveAttributeEChange<EObject, ?>) TypeInferringAtomicEChangeFactory
+        result.add((AdditiveAttributeEChange<EObject, ?>) TypeInferringAtomicEChangeFactory
                 .getInstance()
                 .<A, Object>createInsertAttributeChange(
                         affectedEObject,
@@ -42,7 +40,7 @@ final class EChangeCreationUtil {
                         i,
                         featureValues.get(i)));
       }
-      xifexpression = _result;
+      return result;
     } else {
       final Object oldValue = affectedAttribute.getDefaultValue();
       final Object newValue = EObjectUtil.getFeatureValue(affectedEObject, affectedAttribute);
@@ -57,7 +55,6 @@ final class EChangeCreationUtil {
       return List.<AdditiveAttributeEChange<EObject, ?>>of(
           ((AdditiveAttributeEChange<EObject, ?>) createReplaceSingleAttributeChange));
     }
-    return xifexpression;
   }
 
   public static EList<EObject> getReferenceValueList(final EObject eObject,
@@ -118,8 +115,7 @@ final class EChangeCreationUtil {
       return false;
     }
     final Object value = eObject.eGet(feature);
-    boolean isMany = feature.isMany();
-    if (isMany) {
+    if (feature.isMany()) {
       final List<?> list = ((List<?>) value);
       return ((list != null) && (!list.isEmpty()));
     } else {
@@ -148,8 +144,7 @@ final class EChangeCreationUtil {
           final boolean forceCreate) {
     final boolean isContainment = affectedReference.isContainment();
     final Resource oldResource = referenceValue.eResource();
-    final boolean isCreate = (forceCreate || (isContainment && (oldResource == null)));
-    if (isCreate) {
+    if (forceCreate || (isContainment && (oldResource == null))) {
       return TypeInferringCompoundEChangeFactory
               .getInstance().<EObject, EObject>createCreateAndInsertNonRootChange(
           affectedEObject, affectedReference, referenceValue, index);
@@ -170,9 +165,8 @@ final class EChangeCreationUtil {
           final Resource newResource,
           final boolean forceDelete) {
     final boolean isContainment = affectedReference.isContainment();
-    final boolean isDelete = (forceDelete
-        || (isContainment && EChangeCreationUtil.isDelete(newContainer, newResource)));
-    if (isDelete) {
+    if (forceDelete
+            || (isContainment && EChangeCreationUtil.isDelete(newContainer, newResource))) {
       return TypeInferringCompoundEChangeFactory.getInstance()
           .<EObject, EObject>createRemoveAndDeleteNonRootChange(affectedEObject, affectedReference,
               referenceValue, index);

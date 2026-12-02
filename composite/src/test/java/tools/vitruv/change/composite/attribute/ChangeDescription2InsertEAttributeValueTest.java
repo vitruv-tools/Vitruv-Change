@@ -28,9 +28,9 @@ public class ChangeDescription2InsertEAttributeValueTest extends
                                  final int expectedValue,
                                  final int position) {
     this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      it.getMultiValuedEAttribute().add(position, expectedValue);
-    };
+    final Consumer<Root> function = it -> 
+            it.getMultiValuedEAttribute().add(position, expectedValue);
+
     final List<EChange<EObject>> result =
             this.recordObject(this.getUniquePersistedRoot(), function);
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper

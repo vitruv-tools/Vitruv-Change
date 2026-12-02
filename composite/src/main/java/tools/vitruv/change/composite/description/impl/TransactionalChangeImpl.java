@@ -75,38 +75,22 @@ public class TransactionalChangeImpl<E> implements TransactionalChange<E> {
 
   @Override
   public boolean containsConcreteChange() {
-    boolean isEmpty = this.eChanges.isEmpty();
-    return (!isEmpty);
+    return !this.eChanges.isEmpty();
   }
 
   private static URI getChangedURI(final EChange<?> eChange) {
-    URI switchResult = null;
-    boolean matched = false;
-    if (eChange instanceof FeatureEChange) {
-      matched = true;
-      EObject affectedE = ((FeatureEChange<EObject, ?>) eChange).getAffectedElement();
-      URI objectUri = null;
-      if (affectedE != null) {
-        objectUri = TransactionalChangeImpl.getObjectUri(affectedE);
-      }
-      switchResult = objectUri;
-    }
+    return switch (eChange) {
+      case FeatureEChange<?, ?> featureChange ->
+          getObjectUriOrNull((EObject) featureChange.getAffectedElement());
+      case EObjectExistenceEChange<?> existenceChange ->
+          getObjectUriOrNull((EObject) existenceChange.getAffectedElement());
+      case RootEChange<?> rootChange -> URI.createURI(rootChange.getUri());
+      case null, default -> null;
+    };
+  }
 
-    if (!matched && eChange instanceof EObjectExistenceEChange) {
-      matched = true;
-      EObject affectedE = ((EObjectExistenceEChange<EObject>) eChange).getAffectedElement();
-      URI objectUri = null;
-      if (affectedE != null) {
-        objectUri = TransactionalChangeImpl.getObjectUri(affectedE);
-      }
-      switchResult = objectUri;
-    }
-
-    if (!matched && eChange instanceof RootEChange) {
-      switchResult = URI.createURI(((RootEChange<?>) eChange).getUri());
-    }
-
-    return switchResult;
+  private static URI getObjectUriOrNull(final EObject element) {
+    return element != null ? TransactionalChangeImpl.getObjectUri(element) : null;
   }
 
   @Override
@@ -142,26 +126,15 @@ public class TransactionalChangeImpl<E> implements TransactionalChange<E> {
   }
 
   private static Set<EObject> getAffectedElementObjects(final EChange<?> eChange) {
-    Set<EObject> switchResult = null;
-    boolean matched = false;
-    if (eChange instanceof FeatureEChange) {
-      matched = true;
-      switchResult = Set.of(((FeatureEChange<EObject, ?>) eChange).getAffectedElement());
-    }
-    if (!matched && eChange instanceof EObjectExistenceEChange) {
-      matched = true;
-      switchResult = Set.of(((EObjectExistenceEChange<EObject>) eChange).getAffectedElement());
-    }
-
-    if (!matched && eChange instanceof InsertRootEObject) {
-      matched = true;
-      switchResult = Set.of(((InsertRootEObject<EObject>) eChange).getNewValue());
-    }
-
-    if (!matched && eChange instanceof RemoveRootEObject) {
-      switchResult = Set.of(((RemoveRootEObject<EObject>) eChange).getOldValue());
-    }
-    return switchResult;
+    return switch (eChange) {
+      case FeatureEChange<?, ?> featureChange ->
+          Set.of((EObject) featureChange.getAffectedElement());
+      case EObjectExistenceEChange<?> existenceChange ->
+          Set.of((EObject) existenceChange.getAffectedElement());
+      case InsertRootEObject<?> insertRoot -> Set.of((EObject) insertRoot.getNewValue());
+      case RemoveRootEObject<?> removeRoot -> Set.of((EObject) removeRoot.getOldValue());
+      case null, default -> Collections.emptySet();
+    };
   }
 
   @Override
@@ -173,44 +146,26 @@ public class TransactionalChangeImpl<E> implements TransactionalChange<E> {
   }
 
   private static Set<EObject> getAffectedAndReferencedEObjects(final EChange<?> eChange) {
-    if (eChange instanceof UpdateAttributeEChange) {
-      return Set.of(((UpdateAttributeEChange<EObject>) eChange).getAffectedElement());
-    }
-
-    if (eChange instanceof ReplaceSingleValuedEReference) {
-      return TransactionalChangeImpl.setOfNotNull(
-              ((ReplaceSingleValuedEReference<EObject>) eChange).getAffectedElement(),
-              ((ReplaceSingleValuedEReference<EObject>) eChange).getOldValue(),
-              ((ReplaceSingleValuedEReference<EObject>) eChange).getNewValue()
-      );
-    }
-
-    if (eChange instanceof InsertEReference) {
-      return Set.of(
-              ((InsertEReference<EObject>) eChange).getAffectedElement(),
-              ((InsertEReference<EObject>) eChange).getNewValue()
-      );
-    }
-
-    if (eChange instanceof RemoveEReference) {
-      return Set.of(
-              ((RemoveEReference<EObject>) eChange).getAffectedElement(),
-              ((RemoveEReference<EObject>) eChange).getOldValue()
-      );
-    }
-
-    if (eChange instanceof EObjectExistenceEChange) {
-      return Set.of(((EObjectExistenceEChange<EObject>) eChange).getAffectedElement());
-    }
-
-    if (eChange instanceof InsertRootEObject) {
-      return Set.of(((InsertRootEObject<EObject>) eChange).getNewValue());
-    }
-
-    if (eChange instanceof RemoveRootEObject) {
-      return Set.of(((RemoveRootEObject<EObject>) eChange).getOldValue());
-    }
-    return Set.of();
+    return switch (eChange) {
+      case UpdateAttributeEChange<?> attributeChange ->
+          Set.of((EObject) attributeChange.getAffectedElement());
+      case ReplaceSingleValuedEReference<?> replaceReference ->
+          TransactionalChangeImpl.setOfNotNull(
+                      (EObject) replaceReference.getAffectedElement(),
+                      (EObject) replaceReference.getOldValue(),
+                      (EObject) replaceReference.getNewValue());
+      case InsertEReference<?> insertReference -> Set.of(
+              (EObject) insertReference.getAffectedElement(),
+              (EObject) insertReference.getNewValue());
+      case RemoveEReference<?> removeReference -> Set.of(
+              (EObject) removeReference.getAffectedElement(),
+              (EObject) removeReference.getOldValue());
+      case EObjectExistenceEChange<?> existenceChange ->
+          Set.of((EObject) existenceChange.getAffectedElement());
+      case InsertRootEObject<?> insertRoot -> Set.of((EObject) insertRoot.getNewValue());
+      case RemoveRootEObject<?> removeRoot -> Set.of((EObject) removeRoot.getOldValue());
+      case null, default -> Set.of();
+    };
   }
 
   @Override
@@ -220,10 +175,10 @@ public class TransactionalChangeImpl<E> implements TransactionalChange<E> {
 
   @Override
   public void setUserInteractions(final Iterable<UserInteractionBase> userInteractions) {
-    Preconditions.<Iterable<UserInteractionBase>>checkNotNull(userInteractions,
+    Preconditions.checkNotNull(userInteractions,
             "Interactions must not be null");
     this.userInteractions.clear();
-    Iterables.<UserInteractionBase>addAll(this.userInteractions, userInteractions);
+    Iterables.addAll(this.userInteractions, userInteractions);
   }
 
   @Override
