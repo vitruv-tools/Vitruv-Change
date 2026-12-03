@@ -58,10 +58,11 @@ public class ChangeRecorder implements AutoCloseable {
     @Override
     public void notifyChanged(final Notification notification) {
       this.handleAdaptersForResourceAndResourceSetChanges(notification);
-      final Iterable<? extends EChange<EObject>> newChanges = this.extractRelevantChanges(notification);
+      final Iterable<? extends EChange<EObject>> newChanges
+              = this.extractRelevantChanges(notification);
       List<EChange<EObject>> recording = this.outer.activeRecording.get();
       if (recording != null) {
-        Iterables.<EChange<EObject>>addAll(recording, newChanges);
+        Iterables.addAll(recording, newChanges);
       }
     }
 
@@ -157,28 +158,27 @@ public class ChangeRecorder implements AutoCloseable {
 
     private Iterable<? extends EChange<EObject>> extractRelevantChanges(
             final Notification notification) {
-      Iterable<? extends EChange<EObject>> changes = null;
-      if ((this.affectsLoadingResource(notification)
-              || this.affectsUnloadingResource(notification))) {
-        changes = List.of();
-      } else {
-        NotificationInfo notificationInfo = new NotificationInfo(notification);
-        changes = this.outer.converter.convert(notificationInfo);
-      }
-      if (!Iterables.isEmpty(changes)) {
-        final Consumer<EChange<EObject>> function = (EChange<EObject> it) -> {
-          if (it instanceof EObjectAddedEChange) {
-            EObject newValue = ((EObjectAddedEChange<EObject>) it).getNewValue();
-            this.outer.existingObjects.add(newValue);
-            if (it instanceof UpdateReferenceEChange) {
-              EObject affectedElement = ((UpdateReferenceEChange<EObject>) it).getAffectedElement();
-              this.outer.existingObjects.add(affectedElement);
-            }
+      final Iterable<? extends EChange<EObject>> changes =
+              this.affectsLoadingResource(notification) || this.affectsUnloadingResource(notification)
+                      ? List.of()
+                      : this.outer.converter.convert(new NotificationInfo(notification));
+      for (final EChange<EObject> change : changes) {
+        if (change instanceof EObjectAddedEChange<EObject> addedChange) {
+          this.markExisting(addedChange.getNewValue());
+          if (change instanceof UpdateReferenceEChange<EObject> referenceChange) {
+            this.markExisting(referenceChange.getAffectedElement());
           }
-        };
-        changes.forEach(function);
+        }
       }
       return changes;
+    }
+
+    private void markExisting(final EObject object) {
+      // the new value of a change unsetting a single-valued reference is null,
+      // which the concurrent set of existing objects does not accept
+      if (object != null) {
+        this.outer.existingObjects.add(object);
+      }
     }
 
     private void startLoadingResource(final Resource resource) {
@@ -214,7 +214,7 @@ public class ChangeRecorder implements AutoCloseable {
     private void infect(final Object newValue) {
       if (newValue != null) {
         final Predicate<Notifier> function = (Notifier it) -> {
-          this.outer.toDesinfect.remove(it);
+          this.outer.toDesinfect.get().remove(it);
           return this.outer.addAdapter(it);
         };
         ChangeRecorder.recursively(((Notifier) newValue), function);
@@ -223,7 +223,7 @@ public class ChangeRecorder implements AutoCloseable {
 
     private void desinfect(final Object oldValue) {
       if (oldValue instanceof Notifier notifier) {
-        this.outer.toDesinfect.add(notifier);
+        this.outer.toDesinfect.get().add(notifier);
       }
     }
 
@@ -348,24 +348,30 @@ public class ChangeRecorder implements AutoCloseable {
    */
   public List<EChange<EObject>> beginRecording() {
     this.checkNotDisposed();
-    Preconditions.checkState(!this.isRecording, "This recorder is already recording!");
-    for (final Notifier removed : this.toDesinfect) {
-      if (removed instanceof EObject eObject && eObject.eResource() == null) {
-        ChangeRecorder.recursively(removed, this::stopRecordingDeleted);
-      } else {
-        ChangeRecorder.recursively(removed, this::removeAdapter);
+    Preconditions.checkState((!this.isRecording()), "This recorder is already recording!");
+    Set<Notifier> detached = this.toDesinfect.get();
+    for (final Notifier removed : detached) {
+      // another thread may have attached an element again after this thread detached it
+      if (!this.isStillDetached(removed)) {
+        continue;
       }
+      // The contents walked with an element are in a resource exactly if the element is.
+      final boolean deleted = removed instanceof EObject eObject && eObject.eResource() == null;
+      ChangeRecorder.recursively(removed,
+              deleted ? this::stopRecordingDeleted : this::removeAdapter);
     }
-    this.toDesinfect.clear();
-    this.isRecording = true;
-    this.resultChanges = new ArrayList<>();
-    return this.resultChanges;
+    detached.clear();
+    ArrayList<EChange<EObject>> arrayList = new ArrayList<>();
+    this.activeRecording.set(arrayList);
+    return arrayList;
   }
 
-  @Override
+    @Override
   public void close() {
-    this.isRecording = false;
-    this.resultChanges = null;
+    this.disposed = true;
+    this.activeRecording.remove();
+    this.lastRecordedChanges.remove();
+    this.toDesinfect.remove();
     final Set<Notifier> rootCopy = Set.copyOf(this.rootObjects);
     this.rootObjects.clear();
     this.existingObjects.clear();
@@ -377,7 +383,7 @@ public class ChangeRecorder implements AutoCloseable {
   }
 
   private void checkNotDisposed() {
-    Preconditions.checkState((this.resultChanges != null),
+    Preconditions.checkState((!this.disposed),
             "This recorder has already been disposed!");
   }
 
@@ -389,9 +395,11 @@ public class ChangeRecorder implements AutoCloseable {
    */
   public TransactionalChange<EObject> endRecording() {
     this.checkNotDisposed();
-    Preconditions.checkState(this.isRecording, "This recorder is not recording");
-    this.isRecording = false;
-    this.resultChanges = List.copyOf(this.postprocessRemovals(this.resultChanges));
+    List<EChange<EObject>> recordedChanges = this.activeRecording.get();
+    Preconditions.checkState(recordedChanges != null, "This recorder is not recording");
+    this.activeRecording.remove();
+    this.lastRecordedChanges.set(
+            List.copyOf(this.postprocessRemovals(recordedChanges)));
     return this.getChange();
   }
 
@@ -529,9 +537,9 @@ public class ChangeRecorder implements AutoCloseable {
 
   public TransactionalChange<EObject> getChange() {
     this.checkNotDisposed();
-    Preconditions.checkState((!this.isRecording), "This recorder is still recording!");
+    Preconditions.checkState((!this.isRecording()), "This recorder is still recording!");
     return VitruviusChangeFactory.getInstance()
-              .createTransactionalChange(this.resultChanges);
+              .createTransactionalChange(this.lastRecordedChanges.get());
   }
 
   /**
