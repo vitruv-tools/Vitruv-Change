@@ -159,7 +159,8 @@ public class ChangeRecorder implements AutoCloseable {
     private Iterable<? extends EChange<EObject>> extractRelevantChanges(
             final Notification notification) {
       final Iterable<? extends EChange<EObject>> changes =
-              this.affectsLoadingResource(notification) || this.affectsUnloadingResource(notification)
+              this.affectsLoadingResource(notification)
+                      || this.affectsUnloadingResource(notification)
                       ? List.of()
                       : this.outer.converter.convert(new NotificationInfo(notification));
       for (final EChange<EObject> change : changes) {
@@ -366,7 +367,7 @@ public class ChangeRecorder implements AutoCloseable {
     return arrayList;
   }
 
-    @Override
+  @Override
   public void close() {
     this.disposed = true;
     this.activeRecording.remove();
