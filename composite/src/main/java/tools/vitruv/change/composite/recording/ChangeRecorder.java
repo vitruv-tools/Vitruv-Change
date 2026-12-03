@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.eclipse.emf.common.notify.Adapter;
@@ -52,15 +53,15 @@ public class ChangeRecorder implements AutoCloseable {
   private static class NotificationRecorder implements Adapter {
     private final ChangeRecorder outer;
 
-    private final Set<Resource> currentlyLoadingResources = new HashSet<Resource>();
+    private final Set<Resource> currentlyLoadingResources = ConcurrentHashMap.newKeySet();
 
     @Override
     public void notifyChanged(final Notification notification) {
       this.handleAdaptersForResourceAndResourceSetChanges(notification);
-      final Iterable<? extends EChange<EObject>> newChanges =
-              this.extractRelevantChanges(notification);
-      if (this.outer.isRecording) {
-        Iterables.<EChange<EObject>>addAll(this.outer.resultChanges, newChanges);
+      final Iterable<? extends EChange<EObject>> newChanges = this.extractRelevantChanges(notification);
+      List<EChange<EObject>> recording = this.outer.activeRecording.get();
+      if (recording != null) {
+        Iterables.<EChange<EObject>>addAll(recording, newChanges);
       }
     }
 
@@ -252,17 +253,31 @@ public class ChangeRecorder implements AutoCloseable {
   private final ChangeRecorder.NotificationRecorder recordingAdapter = new ChangeRecorder
           .NotificationRecorder(this);
 
-  private final Set<Notifier> rootObjects = new HashSet<Notifier>();
+  /*
+   * Recording is per thread: EMF delivers notifications synchronously on the thread that changes
+   * the model, so the changes of concurrent change propagations, each confined to one thread, are
+   * recorded separately. The sets of registered and existing objects are shared.
+   */
+  private final Set<Notifier> rootObjects = ConcurrentHashMap.newKeySet();
 
-  private boolean isRecording = false;
+  /** The changes recorded so far on the current thread, or {@code null} if it does not record. */
+  private final ThreadLocal<List<EChange<EObject>>> activeRecording = new ThreadLocal<>();
 
-  private List<EChange<EObject>> resultChanges = List.of();
+  /** The changes of the last recording finished on the current thread. */
+  private final ThreadLocal<List<EChange<EObject>>> lastRecordedChanges =
+      ThreadLocal.withInitial(List::of);
+
+  private volatile boolean disposed = false;
 
   private final NotificationToEChangeConverter converter;
 
-  private final Set<EObject> existingObjects = new HashSet<EObject>();
+  private final Set<EObject> existingObjects = ConcurrentHashMap.newKeySet();
 
-  private final Set<Notifier> toDesinfect = new HashSet<Notifier>();
+  /**
+   * The elements detached on the current thread, whose adapters are removed when the thread starts
+   * its next recording, so that no thread walks a subtree another thread is changing.
+   */
+  private final ThreadLocal<Set<Notifier>> toDesinfect = ThreadLocal.withInitial(HashSet::new);
 
   private final ResourceSet resourceSet;
 
@@ -490,6 +505,18 @@ public class ChangeRecorder implements AutoCloseable {
     return containedElements;
   }
 
+  /** Returns whether the given detached element is still outside the recorded resource set. */
+  private boolean isStillDetached(final Notifier notifier) {
+    if (notifier instanceof EObject element) {
+      return element.eResource() == null
+          || !Objects.equals(element.eResource().getResourceSet(), this.resourceSet);
+    }
+    if (notifier instanceof Resource resource) {
+      return !Objects.equals(resource.getResourceSet(), this.resourceSet);
+    }
+    return true;
+  }
+
   private static boolean isRootOfOwnResource(final EObject element) {
     return ((InternalEObject) element).eDirectResource() != null;
   }
@@ -507,8 +534,13 @@ public class ChangeRecorder implements AutoCloseable {
               .createTransactionalChange(this.resultChanges);
   }
 
+  /**
+   * Returns whether this recorder records on the current thread. Recordings of different threads
+   * are independent: each thread gets the changes it made between its calls of
+   * {@link #beginRecording()} and {@link #endRecording()}.
+   */
   public boolean isRecording() {
-    return this.isRecording;
+    return this.activeRecording.get() != null;
   }
 
   private static void recursivelyAction(final ResourceSet resourceSet,
