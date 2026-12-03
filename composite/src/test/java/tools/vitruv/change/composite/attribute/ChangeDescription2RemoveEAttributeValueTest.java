@@ -3,8 +3,6 @@ package tools.vitruv.change.composite.attribute;
 import allElementTypes.AllElementTypesPackage;
 import allElementTypes.Root;
 import java.util.List;
-import java.util.function.Consumer;
-import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -27,35 +25,26 @@ public class ChangeDescription2RemoveEAttributeValueTest
    */
   @Test
   void testRemoveEAttributeValue() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedEAttribute = it.getMultiValuedEAttribute();
-      multiValuedEAttribute.add(42);
-      EList<Integer> multiValuedEAttribute1 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute1.add(55);
-      EList<Integer> multiValuedEAttribute2 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute2.add(66);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
+    final Root root = this.getUniquePersistedRoot();
+    root.getMultiValuedEAttribute().addAll(List.of(42, 55, 66));
+    final List<EChange<EObject>> result = this.recordObject(root, it -> {
       it.getMultiValuedEAttribute().remove(2);
       it.getMultiValuedEAttribute().remove(0);
       it.getMultiValuedEAttribute().remove(0);
-    };
-    final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+    });
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertRemoveEAttribute(AtomicEChangeAssertHelper
-                    .assertRemoveEAttribute(AtomicEChangeAssertHelper
-                            .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
-                                    .assertChangeCount(result, 3),
-                                    this.getUniquePersistedRoot(),
-                                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
-                                    66, 2),
-                            this.getUniquePersistedRoot(),
-                            AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
-                            42, 0),
-                    this.getUniquePersistedRoot(),
+                            .assertRemoveEAttribute(AtomicEChangeAssertHelper
+                                            .assertRemoveEAttribute(
+                                                    ChangeDescription2ChangeTransformationTest
+                                                            .assertChangeCount(result, 3), root,
+                                                    AllElementTypesPackage.Literals
+                                                            .ROOT__MULTI_VALUED_EATTRIBUTE,
+                                                    66, 2), root,
+                                    AllElementTypesPackage.Literals
+                                            .ROOT__MULTI_VALUED_EATTRIBUTE,
+                                    42, 0),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
                     55, 0));
   }
@@ -65,27 +54,18 @@ public class ChangeDescription2RemoveEAttributeValueTest
    */
   @Test
   void testClearEAttributeValue() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedEAttribute = it.getMultiValuedEAttribute();
-      multiValuedEAttribute.add(42);
-      EList<Integer> multiValuedEAttribute1 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute1.add(55);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.getMultiValuedEAttribute().clear();
-    };
+    final Root root = this.getUniquePersistedRoot();
+    root.getMultiValuedEAttribute().addAll(List.of(42, 55));
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+            this.recordObject(root, it -> it.getMultiValuedEAttribute().clear());
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertRemoveEAttribute(AtomicEChangeAssertHelper
-                    .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
-                            .assertChangeCount(result, 2),
-                            this.getUniquePersistedRoot(),
-                            AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
-                            55, 1),
-                    this.getUniquePersistedRoot(),
+                            .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
+                                            .assertChangeCount(result, 2),
+                                    root,
+                                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
+                                    55, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
                     42, 0));
   }
@@ -95,90 +75,64 @@ public class ChangeDescription2RemoveEAttributeValueTest
    */
   @Test
   void testRemoveUnsettableEAttributeValue() {
-    Assertions.assertFalse(this.getUniquePersistedRoot()
-            .eIsSet(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedUnsettableEAttribute = it.getMultiValuedUnsettableEAttribute();
-      multiValuedUnsettableEAttribute.add(42);
-    };
-    function.accept(uniquePersistedRoot);
-    Assertions.assertTrue(this.getUniquePersistedRoot()
-            .eIsSet(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
-    final Consumer<Root> function1 = (Root it) -> {
-      it.getMultiValuedUnsettableEAttribute().removeFirst();
-    };
+    final Root root = this.getUniquePersistedRoot();
+    Assertions.assertFalse(
+            root.eIsSet(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
+    root.getMultiValuedUnsettableEAttribute().add(42);
+    Assertions.assertTrue(
+            root.eIsSet(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
-    Assertions.assertTrue(this.getUniquePersistedRoot()
-            .eIsSet(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
+            this.recordObject(root, it -> it.getMultiValuedUnsettableEAttribute().removeFirst());
+    Assertions.assertTrue(
+            root.eIsSet(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
-                    .assertChangeCount(result, 1),
-                    this.getUniquePersistedRoot(),
+                            .assertChangeCount(result, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
                     42, 0));
   }
 
   @Test
   void testUnsetEAttributeValue() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedUnsettableEAttribute = it.getMultiValuedUnsettableEAttribute();
-      multiValuedUnsettableEAttribute.add(42);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.eUnset(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE);
-    };
-    final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+    final Root root = this.getUniquePersistedRoot();
+    root.getMultiValuedUnsettableEAttribute().add(42);
+    final List<EChange<EObject>> result = this.recordObject(root, it -> it.eUnset(
+            AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertUnsetFeature(AtomicEChangeAssertHelper
-                    .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
-                            .assertChangeCount(result, 2),
-                            this.getUniquePersistedRoot(),
-                            AllElementTypesPackage.Literals
-                                    .ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
-                            42, 0),
-                    this.getUniquePersistedRoot(), AllElementTypesPackage
-                            .Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
+                            .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
+                                            .assertChangeCount(result, 2),
+                                    root,
+                                    AllElementTypesPackage.Literals
+                                            .ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
+                                    42, 0),
+                    root,
+                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
   }
 
   @Test
   void testUnsetEAttributeValuesWithSeveralValues() {
-    Assertions.assertFalse(this.getUniquePersistedRoot().isSetMultiValuedUnsettableEAttribute());
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedUnsettableEAttribute = it.getMultiValuedUnsettableEAttribute();
-      multiValuedUnsettableEAttribute.add(42);
-      EList<Integer> multiValuedUnsettableEAttribute1 = it.getMultiValuedUnsettableEAttribute();
-      multiValuedUnsettableEAttribute1.add(22);
-    };
-    function.accept(uniquePersistedRoot);
-    Assertions.assertTrue(this.getUniquePersistedRoot().isSetMultiValuedUnsettableEAttribute());
-    final Consumer<Root> function1 = (Root it) -> {
-      it.eUnset(AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE);
-    };
-    final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
-    Assertions.assertFalse(this.getUniquePersistedRoot().isSetMultiValuedUnsettableEAttribute());
+    final Root root = this.getUniquePersistedRoot();
+    Assertions.assertFalse(root.isSetMultiValuedUnsettableEAttribute());
+    root.getMultiValuedUnsettableEAttribute().addAll(List.of(42, 22));
+    Assertions.assertTrue(root.isSetMultiValuedUnsettableEAttribute());
+    final List<EChange<EObject>> result = this.recordObject(root, it -> it.eUnset(
+            AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
+    Assertions.assertFalse(root.isSetMultiValuedUnsettableEAttribute());
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
-            .assertUnsetFeature(AtomicEChangeAssertHelper
-                    .assertRemoveEAttribute(AtomicEChangeAssertHelper
-                            .assertRemoveEAttribute(
-                                    ChangeDescription2ChangeTransformationTest
-                                    .assertChangeCount(result,
-                                            3),
-                                    this.getUniquePersistedRoot(),
-                                    AllElementTypesPackage
-                                            .Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
-                                    22, 1),
-                            this.getUniquePersistedRoot(),
-                            AllElementTypesPackage
-                                    .Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
-                            42, 0),
-                    this.getUniquePersistedRoot(),
+            .assertUnsetFeature(
+                    AtomicEChangeAssertHelper.assertRemoveEAttribute(AtomicEChangeAssertHelper
+                                    .assertRemoveEAttribute(
+                                            ChangeDescription2ChangeTransformationTest
+                                                    .assertChangeCount(result, 3), root,
+                                            AllElementTypesPackage
+                                                    .Literals
+                                                    .ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
+                                            22, 1), root,
+                            AllElementTypesPackage.Literals
+                                    .ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
+                            42, 0), root,
                     AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE));
   }
 }

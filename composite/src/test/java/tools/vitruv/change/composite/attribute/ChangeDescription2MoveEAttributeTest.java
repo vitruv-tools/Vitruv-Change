@@ -3,8 +3,6 @@ package tools.vitruv.change.composite.attribute;
 import allElementTypes.AllElementTypesPackage;
 import allElementTypes.Root;
 import java.util.List;
-import java.util.function.Consumer;
-import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EObject;
 import org.junit.jupiter.api.Test;
 import tools.vitruv.change.atomic.EChange;
@@ -18,77 +16,55 @@ public class ChangeDescription2MoveEAttributeTest
         extends ChangeDescription2ChangeTransformationTest {
   @Test
   void moveMultiValuedEAttribute() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedEAttribute = it.getMultiValuedEAttribute();
-      multiValuedEAttribute.add(42);
-      EList<Integer> multiValuedEAttribute1 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute1.add(55);
-      EList<Integer> multiValuedEAttribute2 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute2.add(66);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.getMultiValuedEAttribute().move(0, 1);
-    };
+    final Root root = this.getUniquePersistedRoot();
+    root.getMultiValuedEAttribute().addAll(List.of(42, 55, 66));
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+            this.recordObject(root, it -> it.getMultiValuedEAttribute().move(0, 1));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertInsertEAttribute(AtomicEChangeAssertHelper
-                    .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
-                            .assertChangeCount(result, 2),
-                            this.getUniquePersistedRoot(),
-                            AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
-                            55, 1),
+                            .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
+                                            .assertChangeCount(result, 2),
+                                    root,
+                                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
+                                    55, 1),
                     AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
                     55, 0, false));
   }
 
   @Test
   void moveMultiValuedUnsettableEAttribute() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedUnsettableEAttribute = it.getMultiValuedUnsettableEAttribute();
-      multiValuedUnsettableEAttribute.add(42);
-      EList<Integer> multiValuedUnsettableEAttribute1 = it.getMultiValuedUnsettableEAttribute();
-      multiValuedUnsettableEAttribute1.add(55);
-      EList<Integer> multiValuedUnsettableEAttribute2 = it.getMultiValuedUnsettableEAttribute();
-      multiValuedUnsettableEAttribute2.add(66);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.getMultiValuedUnsettableEAttribute().move(0, 1);
-    };
+    final Root root = this.getUniquePersistedRoot();
+    root.getMultiValuedUnsettableEAttribute().addAll(List.of(42, 55, 66));
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+            this.recordObject(root, it -> it.getMultiValuedUnsettableEAttribute().move(0, 1));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
-            .assertInsertEAttribute(
-                    AtomicEChangeAssertHelper.assertRemoveEAttribute(
-                            ChangeDescription2ChangeTransformationTest.assertChangeCount(result, 2),
-                            this.getUniquePersistedRoot(),
-                            AllElementTypesPackage.Literals
-                                    .ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
-                            55, 1),
-                    AllElementTypesPackage.Literals
-                            .ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
+            .assertInsertEAttribute(AtomicEChangeAssertHelper
+                            .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
+                                            .assertChangeCount(result, 2),
+                                    root,
+                                    AllElementTypesPackage.Literals
+                                            .ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
+                                    55, 1),
+                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNSETTABLE_EATTRIBUTE,
                     55, 0, false));
   }
 
   @Test
   void moveMultiValuedUnorderedEAttribute() {
-    final Consumer<Root> function = (Root it) -> {
-      it.getMultiValuedUnorderedEAttribute().move(0, 1);
-    };
+    final Root root = this.getUniquePersistedRoot();
+    root.getMultiValuedUnorderedEAttribute().addAll(List.of(42, 55, 66));
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function);
+            this.recordObject(root, it -> it.getMultiValuedUnorderedEAttribute().move(0, 1));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
-            .assertInsertEAttribute(
-                    AtomicEChangeAssertHelper.assertRemoveEAttribute(
-                            ChangeDescription2ChangeTransformationTest.assertChangeCount(result, 2),
-                            this.getUniquePersistedRoot(),
-                            AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNORDERED_EATTRIBUTE,
-                            55, 1),
-                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_UNORDERED_EATTRIBUTE,
+            .assertInsertEAttribute(AtomicEChangeAssertHelper
+                            .assertRemoveEAttribute(ChangeDescription2ChangeTransformationTest
+                                            .assertChangeCount(result, 2),
+                                    root,
+                                    AllElementTypesPackage.Literals
+                                            .ROOT__MULTI_VALUED_UNORDERED_EATTRIBUTE,
+                                    55, 1),
+                    AllElementTypesPackage.Literals
+                            .ROOT__MULTI_VALUED_UNORDERED_EATTRIBUTE,
                     55, 0, false));
   }
 }

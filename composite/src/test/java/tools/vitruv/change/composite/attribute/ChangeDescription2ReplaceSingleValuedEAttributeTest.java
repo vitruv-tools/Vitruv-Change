@@ -3,7 +3,6 @@ package tools.vitruv.change.composite.attribute;
 import allElementTypes.AllElementTypesPackage;
 import allElementTypes.Root;
 import java.util.List;
-import java.util.function.Consumer;
 import org.eclipse.emf.ecore.EObject;
 import org.junit.jupiter.api.Test;
 import tools.vitruv.change.atomic.EChange;
@@ -26,16 +25,13 @@ public class ChangeDescription2ReplaceSingleValuedEAttributeTest
    */
   @Test
   void testReplaceSingleValuedEAttributeValueFromDefault() {
-    this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      it.setSingleValuedEAttribute(42);
-    };
+    final Root root = this.getUniquePersistedRoot();
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function);
+            this.recordObject(root, it -> it.setSingleValuedEAttribute(42));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertReplaceSingleValuedEAttribute(ChangeDescription2ChangeTransformationTest
-                    .assertChangeCount(result, 1),
-                    this.getUniquePersistedRoot(),
+                            .assertChangeCount(result, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_EATTRIBUTE,
                     0, 42, false, false));
   }
@@ -45,15 +41,14 @@ public class ChangeDescription2ReplaceSingleValuedEAttributeTest
    */
   @Test
   void testReplaceSingleValuedEAttributeValueWithDefault() {
-    final Consumer<Root> function = (Root it) -> {
-      it.setSingleValuedEAttribute(0);
-    };
+    final Root root = this.getUniquePersistedRoot();
+    root.setSingleValuedEAttribute(42);
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function);
+            this.recordObject(root, it -> it.setSingleValuedEAttribute(0));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertReplaceSingleValuedEAttribute(ChangeDescription2ChangeTransformationTest
-                    .assertChangeCount(result, 1),
-                    this.getUniquePersistedRoot(),
+                            .assertChangeCount(result, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_EATTRIBUTE,
                     42, 0, false, false));
   }
@@ -63,20 +58,14 @@ public class ChangeDescription2ReplaceSingleValuedEAttributeTest
    */
   @Test
   void testUnsetSingleValuedEAttributeValue() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      it.setSingleValuedEAttribute(42);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.eUnset(AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_EATTRIBUTE);
-    };
-    final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+    final Root root = this.getUniquePersistedRoot();
+    root.setSingleValuedEAttribute(42);
+    final List<EChange<EObject>> result = this.recordObject(root,
+            it -> it.eUnset(AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_EATTRIBUTE));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertReplaceSingleValuedEAttribute(ChangeDescription2ChangeTransformationTest
-                    .assertChangeCount(result, 1),
-                    this.getUniquePersistedRoot(),
+                            .assertChangeCount(result, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_EATTRIBUTE,
                     42, 0, false, false));
   }
@@ -86,16 +75,13 @@ public class ChangeDescription2ReplaceSingleValuedEAttributeTest
    */
   @Test
   void testReplaceUnsettableSingleValuedEAttributeValueFromDefault() {
-    this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      it.setSingleValuedUnsettableEAttribute(42);
-    };
+    final Root root = this.getUniquePersistedRoot();
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function);
+            this.recordObject(root, it -> it.setSingleValuedUnsettableEAttribute(42));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertReplaceSingleValuedEAttribute(ChangeDescription2ChangeTransformationTest
-                    .assertChangeCount(result, 1),
-                    this.getUniquePersistedRoot(),
+                            .assertChangeCount(result, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_UNSETTABLE_EATTRIBUTE,
                     0, 42, false, false));
   }
@@ -105,19 +91,14 @@ public class ChangeDescription2ReplaceSingleValuedEAttributeTest
    */
   @Test
   void testReplaceUnsettableSingleValuedEAttributeValueWithDefault() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      it.setSingleValuedUnsettableEAttribute(42);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.setSingleValuedUnsettableEAttribute(0);
-    };
+    final Root root = this.getUniquePersistedRoot();
+    root.setSingleValuedUnsettableEAttribute(42);
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+            this.recordObject(root, it -> it.setSingleValuedUnsettableEAttribute(0));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertReplaceSingleValuedEAttribute(ChangeDescription2ChangeTransformationTest
-                    .assertChangeCount(result, 1), this.getUniquePersistedRoot(),
+                            .assertChangeCount(result, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_UNSETTABLE_EATTRIBUTE,
                     42, 0, false, false));
   }
@@ -127,19 +108,14 @@ public class ChangeDescription2ReplaceSingleValuedEAttributeTest
    */
   @Test
   void testUnsetUnsettableSingleValuedEAttributeValue() {
-    Root uniquePersistedRoot = this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      it.setSingleValuedUnsettableEAttribute(42);
-    };
-    function.accept(uniquePersistedRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.eUnset(AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_UNSETTABLE_EATTRIBUTE);
-    };
-    final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
+    final Root root = this.getUniquePersistedRoot();
+    root.setSingleValuedUnsettableEAttribute(42);
+    final List<EChange<EObject>> result = this.recordObject(root, it -> it.eUnset(
+            AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_UNSETTABLE_EATTRIBUTE));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertReplaceSingleValuedEAttribute(ChangeDescription2ChangeTransformationTest
-                    .assertChangeCount(result, 1), this.getUniquePersistedRoot(),
+                            .assertChangeCount(result, 1),
+                    root,
                     AllElementTypesPackage.Literals.ROOT__SINGLE_VALUED_UNSETTABLE_EATTRIBUTE,
                     42, 0, false, true));
   }

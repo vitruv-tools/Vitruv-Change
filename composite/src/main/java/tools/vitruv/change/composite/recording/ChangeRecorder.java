@@ -561,7 +561,11 @@ public class ChangeRecorder implements AutoCloseable {
 
   private boolean addAdapter(final Notifier notifier) {
     final EList<Adapter> eAdapters = notifier.eAdapters();
-    return  !eAdapters.contains(this.recordingAdapter);
+    if (eAdapters.contains(this.recordingAdapter)) {
+      return false;
+    }
+    eAdapters.add(this.recordingAdapter);
+    return true;
   }
 
   private boolean isInOurResourceSet(final Notifier notifier) {

@@ -434,9 +434,7 @@ public final class AtomicEChangeAssertHelper {
    */
   public static Iterable<? extends EChange<EObject>> assertInsertRoot(
       final Iterable<? extends EChange<EObject>> changes,
-
       final EObject rootElement,
-
       final boolean isCreate,
       final Resource resource) {
     if (isCreate) {
@@ -467,15 +465,13 @@ public final class AtomicEChangeAssertHelper {
       final EObject rootElement,
       final boolean isDelete,
       final Resource resource, final URI uri) {
-    Iterable<? extends EChange<EObject>> xifexpression;
     if (isDelete) {
-      xifexpression = CompoundEChangeAssertHelper.assertRemoveAndDeleteRootEObject(changes,
+      return CompoundEChangeAssertHelper.assertRemoveAndDeleteRootEObject(changes,
               rootElement, uri.toFileString(), resource);
-    } else {
-      xifexpression = AtomicEChangeAssertHelper.assertRemoveRootEObject(changes, rootElement,
-              uri.toFileString(), resource);
     }
-    return xifexpression;
+    return AtomicEChangeAssertHelper.assertRemoveRootEObject(changes, rootElement,
+            uri.toFileString(), resource);
+
   }
 
   /**

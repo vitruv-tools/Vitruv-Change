@@ -3,8 +3,6 @@ package tools.vitruv.change.composite.attribute;
 import allElementTypes.AllElementTypesPackage;
 import allElementTypes.Root;
 import java.util.List;
-import java.util.function.Consumer;
-import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EObject;
 import org.junit.jupiter.api.Test;
 import tools.vitruv.change.atomic.EChange;
@@ -27,12 +25,9 @@ public class ChangeDescription2InsertEAttributeValueTest extends
   void testInsertEAttributeValue(final int expectedIndex,
                                  final int expectedValue,
                                  final int position) {
-    this.getUniquePersistedRoot();
-    final Consumer<Root> function = it -> 
-            it.getMultiValuedEAttribute().add(position, expectedValue);
-
-    final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function);
+    final Root root = this.getUniquePersistedRoot();
+    final List<EChange<EObject>> result = this.recordObject(root,
+            it -> it.getMultiValuedEAttribute().add(position, expectedValue));
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertInsertEAttribute(ChangeDescription2ChangeTransformationTest
                             .assertChangeCount(result, 1),
@@ -41,15 +36,10 @@ public class ChangeDescription2InsertEAttributeValueTest extends
   }
 
   void testInsertEAttributeValue(final int expectedValue) {
-    this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedEAttribute = it.getMultiValuedEAttribute();
-      multiValuedEAttribute.add(expectedValue);
-    };
+    final Root root = this.getUniquePersistedRoot();
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function);
-    int size = this.getUniquePersistedRoot().getMultiValuedEAttribute().size();
-    final int index = (size - 1);
+            this.recordObject(root, it -> it.getMultiValuedEAttribute().add(expectedValue));
+    final int index = root.getMultiValuedEAttribute().size() - 1;
     AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertInsertEAttribute(ChangeDescription2ChangeTransformationTest
                             .assertChangeCount(result, 1),
@@ -73,54 +63,37 @@ public class ChangeDescription2InsertEAttributeValueTest extends
 
   @Test
   void testTreeInsertMultiValuedEAttribute() {
-    this.getUniquePersistedRoot();
+    final Root root = this.getUniquePersistedRoot();
     final Root innerRoot = AllElementTypesCreators.aet.Root();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedEAttribute = it.getMultiValuedEAttribute();
-      multiValuedEAttribute.add(1);
-      EList<Integer> multiValuedEAttribute1 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute1.add(2);
-    };
-    function.accept(innerRoot);
-    final Consumer<Root> function1 = (Root it) -> {
-      it.setRecursiveRoot(innerRoot);
-    };
+    innerRoot.getMultiValuedEAttribute().addAll(List.of(1, 2));
     final List<EChange<EObject>> result =
-            this.recordObject(this.getUniquePersistedRoot(), function1);
-    AtomicEChangeAssertHelper
-            .assertEmpty(AtomicEChangeAssertHelper
-            .assertInsertEAttribute(AtomicEChangeAssertHelper
-                    .assertInsertEAttribute(AtomicEChangeAssertHelper
+            this.recordObject(root, it -> it.setRecursiveRoot(innerRoot));
+    AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper.assertInsertEAttribute(
+            AtomicEChangeAssertHelper.assertInsertEAttribute(AtomicEChangeAssertHelper
                             .assertReplaceSingleValuedEAttribute(CompoundEChangeAssertHelper
-                                    .assertCreateAndReplaceNonRoot(
-                                            ChangeDescription2ChangeTransformationTest
-                                                    .assertChangeCount(result, 5),
-                                            innerRoot, this.getUniquePersistedRoot(),
-                                            AllElementTypesPackage.Literals.ROOT__RECURSIVE_ROOT,
-                                            false), innerRoot,
-                                    AllElementTypesPackage.Literals.IDENTIFIED__ID,
+                                            .assertCreateAndReplaceNonRoot(
+                                                    ChangeDescription2ChangeTransformationTest
+                                                            .assertChangeCount(
+                                                                    result, 5), innerRoot, root,
+                                                    AllElementTypesPackage.Literals
+                                                            .ROOT__RECURSIVE_ROOT, false),
+                                    innerRoot, AllElementTypesPackage.Literals.IDENTIFIED__ID,
                                     null, innerRoot.getId(), false, false),
-                            AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
-                            1, 0, false),
+                                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
+                                    1, 0, false),
                     AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
                     2, 1, false));
   }
 
   @Test
   void testInsertEAttributeValueSequence() {
-    this.getUniquePersistedRoot();
-    final Consumer<Root> function = (Root it) -> {
-      EList<Integer> multiValuedEAttribute = it.getMultiValuedEAttribute();
-      multiValuedEAttribute.add(42);
-      EList<Integer> multiValuedEAttribute1 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute1.add(55);
-      EList<Integer> multiValuedEAttribute2 = it.getMultiValuedEAttribute();
-      multiValuedEAttribute2.add(66);
-    };
-    final List<EChange<EObject>> result = this.recordObject(
-            this.getUniquePersistedRoot(), function);
-    AtomicEChangeAssertHelper
-            .assertEmpty(AtomicEChangeAssertHelper
+    final Root root = this.getUniquePersistedRoot();
+    final List<EChange<EObject>> result = this.recordObject(root, it -> {
+      it.getMultiValuedEAttribute().add(42);
+      it.getMultiValuedEAttribute().add(55);
+      it.getMultiValuedEAttribute().add(66);
+    });
+    AtomicEChangeAssertHelper.assertEmpty(AtomicEChangeAssertHelper
             .assertInsertEAttribute(AtomicEChangeAssertHelper
                             .assertInsertEAttribute(AtomicEChangeAssertHelper
                                             .assertInsertEAttribute(
@@ -129,11 +102,9 @@ public class ChangeDescription2InsertEAttributeValueTest extends
                                                     AllElementTypesPackage.Literals
                                                             .ROOT__MULTI_VALUED_EATTRIBUTE,
                                                     42, 0, false),
-                                    AllElementTypesPackage.Literals
-                                            .ROOT__MULTI_VALUED_EATTRIBUTE,
+                                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
                                     55, 1, false),
-                    AllElementTypesPackage.Literals
-                            .ROOT__MULTI_VALUED_EATTRIBUTE,
+                    AllElementTypesPackage.Literals.ROOT__MULTI_VALUED_EATTRIBUTE,
                     66, 2, false));
   }
 }
