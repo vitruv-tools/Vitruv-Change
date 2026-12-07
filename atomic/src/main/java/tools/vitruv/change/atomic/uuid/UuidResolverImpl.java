@@ -24,6 +24,7 @@ import org.apache.logging.log4j.Logger;
 import org.eclipse.emf.common.util.TreeIterator;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -350,9 +351,21 @@ class UuidResolverImpl implements UuidResolver {
   }
 
   private boolean isReadOnlyEObject(EObject eObject) {
-    return eObject.eResource() != null
-        && eObject.eResource().getURI() != null
-        && isReadOnlyUri(eObject.eResource().getURI());
+    Resource resource = eObject.eResource();
+    return resource != null
+        && resource.getURI() != null
+        && (isReadOnlyUri(resource.getURI()) || isRegisteredPackageResource(resource));
+  }
+
+  /**
+   * Returns whether the resource lies outside the resource set and holds the package registered for
+   * its URI, like the resource of a generated package, whose URI is the package's namespace URI.
+   */
+  private boolean isRegisteredPackageResource(Resource resource) {
+    EPackage ePackage = resourceSet.getPackageRegistry().getEPackage(resource.getURI().toString());
+    return ePackage != null
+        && ePackage.eResource() == resource
+        && resource.getResourceSet() != resourceSet;
   }
 
   private boolean isReadOnlyUri(URI uri) {
