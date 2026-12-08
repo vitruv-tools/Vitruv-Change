@@ -70,10 +70,10 @@ public class LabelValuePanel extends JScrollPane {
   };
 
   /** List of all added JTextFields used for mouse wheel zooming. */
-  private List<JTextField> allFields = new ArrayList<>();
+  private final List<JTextField> allFields = new ArrayList<>();
 
   /** List of all added JLabels used for mouse wheel zooming. */
-  private List<JLabel> allLabels = new ArrayList<>();
+  private final List<JLabel> allLabels = new ArrayList<>();
 
   /**
    * Constructs an LabelValuePanel visualizing a string array.

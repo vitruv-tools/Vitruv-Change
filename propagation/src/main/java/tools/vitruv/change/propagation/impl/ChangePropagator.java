@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -39,8 +40,9 @@ import tools.vitruv.change.propagation.ChangePropagationStatus;
 import tools.vitruv.change.propagation.ChangeRecordingModelRepository;
 import tools.vitruv.change.propagation.EChangeApplicationController;
 import tools.vitruv.change.propagation.ModelRepositorySnapshot;
+import tools.vitruv.change.propagation.PropagationAbortedException;
 import tools.vitruv.change.propagation.PropagationReport;
-
+import tools.vitruv.change.propagation.PropagationStepGuard;
 
 /**
  * Propagates changes through the models of a {@link ChangeRecordingModelRepository}
@@ -56,30 +58,43 @@ public class ChangePropagator {
 
   /**
    * Collects the invocations of the specifications during one run of the propagation. The run is
-   * halted as soon as an invocation is not {@link ChangePropagationStatus#SUCCEEDED}.
+   * halted as soon as an invocation is not {@link ChangePropagationStatus#SUCCEEDED}, or when the
+   * {@link PropagationStepGuard} aborts it.
    */
   private static final class PropagationRun {
+    private final PropagationStepGuard guard;
+
     private ChangePropagationResult result = ChangePropagationResult.UNHANDLED;
 
-    private PropagationRun() {}
+    /** The changes applied in this run, in order, to revert them when it halts under a guard. */
+    private final List<TransactionalChange<EObject>> appliedChanges = new ArrayList<>();
+
+    /** The user interactions of this run, to answer them alike when it is resubmitted. */
+    private final List<UserInteractionBase> userInteractions = new ArrayList<>();
+
+    /** The abort that halted this run, if any. */
+    private PropagationAbortedException abort;
+
+    private PropagationRun(PropagationStepGuard guard) {
+      this.guard = guard;
+    }
 
     private void add(ChangePropagationInvocation invocation) {
       result = result.append(ChangePropagationResult.of(invocation));
     }
 
-    /**
-     * Returns true if change propagation can continue, false if a block or abort
-     * has occurred.
-     *
-     * @return boolean
-     */
+    private void abort(PropagationAbortedException abort) {
+      if (this.abort == null) {
+        this.abort = abort;
+      }
+    }
+
     private boolean halted() {
-      return !result.succeeded();
+      return abort != null || !result.succeeded();
     }
   }
 
-  private static class ChangePropagation implements ChangePropagationObserver,
-      UserInteractionListener {
+  private static class ChangePropagation implements ChangePropagationObserver, UserInteractionListener {
     private final ChangePropagator outer;
 
     private final TransactionalChangeWithPreviousState sourceChange;
@@ -98,6 +113,18 @@ public class ChangePropagator {
     private final List<EObject> createdObjects = new ArrayList<>();
 
     private final List<UserInteractionBase> userInteractions = new ArrayList<>();
+
+    /**
+     * The thread this propagation runs on. It is registered as observer and listener at the
+     * specifications and the user interactor, which are shared by all propagations of a virtual
+     * model, so it also receives the notifications of propagations on other threads and ignores
+     * them.
+     */
+    private final Thread propagationThread = Thread.currentThread();
+
+    private boolean isOwnNotification() {
+      return Thread.currentThread() == this.propagationThread;
+    }
 
     private List<PropagatedChange> propagateChange() {
       List<PropagatedChange> result = this.propagateSingleChange(
@@ -218,9 +245,11 @@ public class ChangePropagator {
         nonLeafChanges = nonEmptyChanges;
       }
       List<PropagatedChange> result = new ArrayList<>();
-      for (int i = 0; i < nonLeafChanges.size() && !this.run.halted(); i++) {
-        PropagationResult lowerLevelResult =
-            this.lowerLevelPropagation.apply(nonLeafChanges.get(i));
+      for (TransactionalChangeWithPreviousState nonLeafChange : nonLeafChanges) {
+        if (this.run.halted()) {
+          break;
+        }
+        PropagationResult lowerLevelResult = this.lowerLevelPropagation.apply(nonLeafChange);
         result.addAll(lowerLevelResult.propagatedChanges());
         if (this.run.halted()) {
           break;
@@ -232,12 +261,13 @@ public class ChangePropagator {
       return result;
     }
 
-    private Iterable<TransactionalChangeWithPreviousState>
-        propagateChangeForChangePropagationSpecification(
-        final TransactionalChange<EObject> change,
-        final ModelRepositorySnapshot previousState,
-        final ModelRepositorySnapshot currentState,
-        final ChangePropagationSpecification propagationSpecification) {
+    private Iterable<TransactionalChangeWithPreviousState> propagateChangeForChangePropagationSpecification(final TransactionalChange<EObject> change, final ModelRepositorySnapshot previousState, final ModelRepositorySnapshot currentState, final ChangePropagationSpecification propagationSpecification) {
+      try {
+        this.run.guard.beforeStep(change, propagationSpecification);
+      } catch (PropagationAbortedException abort) {
+        this.run.abort(abort);
+        return List.of();
+      }
       final ChangePropagationInvocation[] invocation = new ChangePropagationInvocation[1];
       final Runnable tryPropagation = () -> {
         try {
@@ -245,12 +275,21 @@ public class ChangePropagator {
               change.getEChanges(), change, this.outer.modelRepository.getCorrespondenceModel(),
               this.outer.modelRepository, previousState);
         } catch (RuntimeException e) {
-          invocation[0] = ChangePropagationInvocation.failed(
-              propagationSpecification, change.getEChanges(), List.of(), e);
+          PropagationAbortedException abort = findAbort(e);
+          if (abort != null) {
+            // aborted from within the specification, e.g. while acquiring a lock
+            this.run.abort(abort);
+            invocation[0] = ChangePropagationInvocation.blocked(
+                propagationSpecification, change.getEChanges(), List.of());
+          } else {
+            invocation[0] = ChangePropagationInvocation.failed(
+                propagationSpecification, change.getEChanges(), List.of(), e);
+          }
         }
       };
       final Iterable<TransactionalChange<EObject>> transitiveChanges =
           this.outer.modelRepository.recordChanges(tryPropagation);
+      transitiveChanges.forEach(this.run.appliedChanges::add);
       this.run.add(invocation[0]);
       // consequential changes keep the annotations of the change that caused them
       transitiveChanges.forEach(it -> inheritAnnotations(change, it));
@@ -298,6 +337,9 @@ public class ChangePropagator {
 
     @Override
     public void objectCreated(final EObject createdObject) {
+      if (!isOwnNotification()) {
+        return;
+      }
       this.createdObjects.add(createdObject);
     }
 
@@ -317,7 +359,11 @@ public class ChangePropagator {
 
     @Override
     public void onUserInteractionReceived(final UserInteractionBase interaction) {
+      if (!isOwnNotification()) {
+        return;
+      }
       this.userInteractions.add(interaction);
+      this.run.userInteractions.add(interaction);
     }
 
     @Override
@@ -366,6 +412,18 @@ public class ChangePropagator {
   private final ChangePropagationMode changePropagationMode;
 
   private final EChangeApplicationController<EObject> applicationController;
+
+  private volatile PropagationStepGuard stepGuard = PropagationStepGuard.NONE;
+
+  /**
+   * Sets the guard that is called before the user's change is applied and before each propagation
+   * step, e.g. to acquire locks. See {@link PropagationStepGuard}.
+   *
+   * @param stepGuard the guard, {@link PropagationStepGuard#NONE} for none
+   */
+  public void setStepGuard(PropagationStepGuard stepGuard) {
+    this.stepGuard = Objects.requireNonNull(stepGuard);
+  }
 
   /**
    * Creates a change propagator to which changes can be passed, which are
@@ -426,9 +484,10 @@ public class ChangePropagator {
    *
    * <p>If a specification returns an invocation that is not
    * {@link ChangePropagationStatus#SUCCEEDED}, the propagation halts: no further specification,
-   * level, transitive change or transactional change of <code>change</code> is processed. The
-   * changes that were already executed stay applied, and nothing is undone. No exception is thrown
-   * for this; the {@link PropagationReport} contains the result.
+   * level, transitive change or transactional change of <code>change</code> is processed. Without
+   * a {@link PropagationStepGuard}, the changes that were already executed stay applied, and
+   * nothing is undone; with a guard, they are reverted (see {@link PropagationStepGuard}). No
+   * exception is thrown for this; the {@link PropagationReport} contains the result.
    *
    * @param change - {@link VitruviusChange}
    * @param observers - {@link Iterable} of {@link ChangePropagationObserver}
@@ -438,48 +497,139 @@ public class ChangePropagator {
   public PropagationReport propagateChangeWithResult(
       final VitruviusChange<Uuid> change,
       final Iterable<ChangePropagationObserver> observers) {
+    return propagateChangeWithResult(change, observers, List.of(), propagatedChanges -> { });
+  }
+
+  /**
+   * Applies, then propagates <code>change</code> like
+   * {@link #propagateChangeWithResult(VitruviusChange, Iterable)}, answers the first user
+   * interactions with <code>answers</code>, and runs <code>commit</code> on the propagated changes
+   * if the propagation succeeded, before the {@link PropagationStepGuard} ends it. With a locking
+   * guard, <code>commit</code> thus runs while the propagation still holds its locks: what it
+   * persists (saved resources, a change log record) contains no changes of concurrent propagations
+   * to the locked elements, and commits happen in the serialization order.
+   *
+   * <p>If the propagation halts or <code>commit</code> throws, and a guard is set, the changes of
+   * the propagation are reverted in memory before the guard ends it (not what <code>commit</code>
+   * may already have written). An exception of <code>commit</code> reaches the caller.
+   *
+   * @param change - {@link VitruviusChange}
+   * @param observers - {@link Iterable} of {@link ChangePropagationObserver}
+   * @param answers - the answers to the first user interactions, e.g. the
+   *     {@link PropagationReport#userInteractions()} of a halted propagation of the same change
+   *     that is resubmitted
+   * @param commit - persists the propagated changes
+   * @return - the {@link PropagationReport} with the propagated changes and the
+   *     {@link ChangePropagationResult} of the run
+   */
+  public PropagationReport propagateChangeWithResult(
+      final VitruviusChange<Uuid> change,
+      final Iterable<ChangePropagationObserver> observers,
+      final List<UserInteractionBase> answers,
+      final Consumer<List<PropagatedChange>> commit) {
     if (ChangePropagator.logger.isTraceEnabled()) {
       ChangePropagator.logger.trace("Will begin propagation of change :\n\t {}", change);
     }
+    final PropagationRun run = new PropagationRun(this.stepGuard);
+    boolean committed = false;
+    this.modelRepository.beginPropagationAttempt();
+    try (AutoCloseable replay = replayUserInteractions(answers)) {
+      List<PropagatedChange> result = propagateRun(change, observers, run);
+      if (!run.halted()) {
+        commit.accept(result);
+        committed = true;
+      }
+      return new PropagationReport(result, run.result, run.userInteractions, run.abort);
+    } catch (RuntimeException e) {
+      throw e;
+    } catch (Exception e) {
+      // only closing the replay of user interactions throws checked exceptions
+      throw new IllegalStateException(e);
+    } finally {
+      if (!committed && run.guard != PropagationStepGuard.NONE) {
+        ChangePropagator.logger.debug("Propagation did not complete, reverting {} changes",
+            run.appliedChanges.size());
+        this.modelRepository.revertChanges(run.appliedChanges);
+      }
+      this.modelRepository.endPropagationAttempt();
+      run.guard.endPropagation(change, committed);
+    }
+  }
 
-    this.changePropagationProvider.forEach(spec -> observers.forEach(spec::registerObserver));
-
-    int maximumLevel = this.changePropagationProvider.getMaximumPropagationSpecificationLevel();
-
+  private List<PropagatedChange> propagateRun(final VitruviusChange<Uuid> change,
+      final Iterable<ChangePropagationObserver> observers, final PropagationRun run) {
     List<PropagatedChange> result = new ArrayList<>();
-    final PropagationRun run = new PropagationRun();
-
-    for (TransactionalChange<Uuid> transactionalChange :
-        change.getTransactionalChangeSequence()) {
-      if (run.halted()) {
-        break;
-      }
-      try (ModelRepositorySnapshot previousState = createSnapshotIfUsed()) {
-        TransactionalChange<EObject> resolvedChange =
-            (TransactionalChange<EObject>) this.modelRepository.applyChange(transactionalChange);
-        // a transactional change inside a composite change also carries the composite's
-        // annotations
-        inheritAnnotations(change, resolvedChange);
-
-        resolvedChange.getAffectedEObjects().stream()
-            .map(EObject::eResource)
-            .filter(Objects::nonNull)
-            .forEach(it -> it.setModified(true));
-
-        if (ChangePropagator.logger.isTraceEnabled()) {
-          ChangePropagator.logger.trace("Will now propagate this input change:\n\t{}",
-              resolvedChange);
-        }
-
-        TransactionalChangeWithPreviousState changeWithPreviousState
-            = new TransactionalChangeWithPreviousState(resolvedChange, previousState);
-        result.addAll(
-            this.propagateChange(changeWithPreviousState, maximumLevel, run).propagatedChanges());
-      }
+    try {
+      run.guard.beginPropagation(change);
+    } catch (PropagationAbortedException abort) {
+      run.abort(abort);
+      return result;
     }
 
-    this.changePropagationProvider.forEach(spec -> observers.forEach(spec::deregisterObserver));
-    return new PropagationReport(result, run.result);
+    this.changePropagationProvider.forEach(spec -> observers.forEach(spec::registerObserver));
+    try {
+      int maximumLevel = this.changePropagationProvider.getMaximumPropagationSpecificationLevel();
+      boolean previousStateNeeded = this.anySpecificationUsesPreviousState();
+
+      for (TransactionalChange<Uuid> transactionalChange :
+          change.getTransactionalChangeSequence()) {
+        if (run.halted()) {
+          break;
+        }
+        try {
+          run.guard.beforeApply(transactionalChange);
+        } catch (PropagationAbortedException abort) {
+          run.abort(abort);
+          break;
+        }
+        try (ModelRepositorySnapshot previousState = previousStateNeeded
+            ? this.modelRepository.createSnapshot() : null) {
+          TransactionalChange<EObject> resolvedChange =
+              (TransactionalChange<EObject>) this.modelRepository.applyChange(transactionalChange);
+          run.appliedChanges.add(resolvedChange);
+          // a transactional change inside a composite change also carries the composite's
+          // annotations
+          inheritAnnotations(change, resolvedChange);
+
+          resolvedChange.getAffectedEObjects().stream()
+                         .map(EObject::eResource)
+                         .filter(Objects::nonNull)
+                         .forEach(it -> it.setModified(true));
+
+          if (ChangePropagator.logger.isTraceEnabled()) {
+            ChangePropagator.logger.trace(
+                "Will now propagate this input change:\n\t" + resolvedChange);
+          }
+
+          TransactionalChangeWithPreviousState changeWithPreviousState
+              = new TransactionalChangeWithPreviousState(resolvedChange, previousState);
+          result.addAll(
+              this.propagateChange(changeWithPreviousState, maximumLevel, run).propagatedChanges());
+        }
+      }
+    } finally {
+      this.changePropagationProvider.forEach(spec -> observers.forEach(spec::deregisterObserver));
+    }
+    return result;
+  }
+
+  private static PropagationAbortedException findAbort(Throwable throwable) {
+    for (Throwable t = throwable; t != null; t = t.getCause()) {
+      if (t instanceof PropagationAbortedException abort) {
+        return abort;
+      }
+    }
+    return null;
+  }
+
+  /** Answers the first user interactions of a propagation with the given answers. */
+  private AutoCloseable replayUserInteractions(List<UserInteractionBase> answers) {
+    if (answers.isEmpty()) {
+      return () -> { };
+    }
+    return this.userInteractor.replaceUserInteractionResultProvider(currentProvider ->
+        UserInteractionFactory.instance.createPredefinedInteractionResultProvider(currentProvider,
+            answers.toArray(UserInteractionBase[]::new)));
   }
 
   /**
@@ -488,16 +638,21 @@ public class ChangePropagator {
    *
    * <p>This is {@link #propagateChangeWithResult} without the report: if a specification failed
    * with an error, the error is rethrown after the propagation halted; a blocked specification
-   * only halts the propagation.
+   * only halts the propagation. If a {@link PropagationStepGuard} is set, a blocked or aborted
+   * propagation has been reverted, and a {@link PropagationAbortedException} is thrown, so that
+   * the caller can resubmit the change.
    *
    * @param change - {@link VitruviusChange}
    * @param observers - {@link Iterable} of {@link ChangePropagationObserver}
    * @return - {@link List} of {@link PropagatedChange}
    */
-  public List<PropagatedChange> propagateChange(
-      final VitruviusChange<Uuid> change,
-      final Iterable<ChangePropagationObserver> observers) {
+  public List<PropagatedChange> propagateChange(final VitruviusChange<Uuid> change, final Iterable<ChangePropagationObserver> observers) {
+    boolean guarded = this.stepGuard != PropagationStepGuard.NONE;
     PropagationReport report = propagateChangeWithResult(change, observers);
+    if (guarded && report.status() == ChangePropagationStatus.BLOCKED) {
+      throw report.abort() != null ? report.abort()
+          : new PropagationAbortedException("The propagation was blocked and has been reverted");
+    }
     if (report.result().status() == ChangePropagationStatus.FAILED) {
       Throwable cause = report.result().cause().orElse(null);
       if (cause instanceof RuntimeException runtimeException) {
