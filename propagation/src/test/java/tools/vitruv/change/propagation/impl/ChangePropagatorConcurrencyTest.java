@@ -56,6 +56,7 @@ import tools.vitruv.change.interaction.UserInteractionBase;
 import tools.vitruv.change.interaction.UserInteractionFactory;
 import tools.vitruv.change.interaction.UserInteractionOptions;
 import tools.vitruv.change.interaction.UserInteractor;
+import tools.vitruv.change.propagation.ChangePropagationInvocation;
 import tools.vitruv.change.propagation.ChangePropagationSpecificationRepository;
 import tools.vitruv.change.propagation.ModelRepositorySnapshot;
 import tools.vitruv.change.testutils.RegisterMetamodelsInStandalone;
@@ -235,7 +236,7 @@ class ChangePropagatorConcurrencyTest {
     }
 
     @Override
-    public void propagateChanges(List<EChange<EObject>> changes,
+    public ChangePropagationInvocation propagateChanges(List<EChange<EObject>> changes,
         AnnotationSource changeAnnotations,
         EditableCorrespondenceModelView<Correspondence> correspondenceModel,
         ResourceAccess resourceAccess, ModelRepositorySnapshot previousState) {
@@ -253,10 +254,11 @@ class ChangePropagatorConcurrencyTest {
       getUserInteractor().getConfirmationDialogBuilder()
           .message("confirm " + name)
           .startInteraction();
+      return ChangePropagationInvocation.succeeded(this, changes, List.of());
     }
 
     @Override
-    public void propagateChange(EChange<EObject> change,
+    public ChangePropagationInvocation propagateChange(EChange<EObject> change,
         EditableCorrespondenceModelView<Correspondence> correspondenceModel,
         ResourceAccess resourceAccess) {
       throw new UnsupportedOperationException("changes are propagated as a whole");

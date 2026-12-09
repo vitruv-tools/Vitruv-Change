@@ -173,6 +173,16 @@ class UuidResolvingTest {
   }
 
   @Test
+  @DisplayName("resolve element of a registered package without registration")
+  void resolveElementOfRegisteredPackageWithoutRegistration() {
+    var registeredClass = AllElementTypesPackage.Literals.ROOT;
+
+    Uuid uuid = uuidResolver.getUuid(registeredClass);
+    assertTrue(uuidResolver.hasEObject(uuid));
+    assertEquals(registeredClass, UuidResolver.create(new ResourceSetImpl()).getEObject(uuid));
+  }
+
+  @Test
   @DisplayName("assign UUIDs to a change referencing an element in a read-only resource")
   void assignIdsForReferenceToReadOnlyElement() {
     var root = aet.Root();
