@@ -90,4 +90,58 @@ class ElementRemovalTrackerTest {
 
     assertEquals(Set.of(newRoot), tracker.getElementsThatMayHaveLeft());
   }
+
+  @Test
+  void leavesElementsTouchedByAnotherOpenTransaction_andTheirContents_toThatTransaction()
+      throws InterruptedException {
+    resource.getContents().remove(root);
+    tracker.touch(root);
+    touchOnOtherThread(root, otherChild);
+
+    // root and otherChild are being removed by the other thread; child is only reached via root
+    assertTrue(tracker.getElementsThatMayHaveLeft().isEmpty());
+  }
+
+  @Test
+  void skipsContentsTouchedByAnotherOpenTransaction() throws InterruptedException {
+    resource.getContents().remove(root);
+    tracker.touch(root);
+    touchOnOtherThread(child);
+
+    assertEquals(Set.of(root, otherChild), tracker.getElementsThatMayHaveLeft());
+  }
+
+  @Test
+  void checksElementsAgain_whenTheOtherTransactionHasEnded() throws InterruptedException {
+    resource.getContents().remove(root);
+    tracker.touch(root);
+    Thread other = new Thread(() -> {
+      tracker.touch(root);
+      tracker.endTransaction();
+    });
+    other.start();
+    other.join();
+
+    assertEquals(Set.of(root, child, otherChild), tracker.getElementsThatMayHaveLeft());
+  }
+
+  private void touchOnOtherThread(org.eclipse.emf.ecore.EObject... elements)
+      throws InterruptedException {
+    java.util.concurrent.CountDownLatch touched = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+    Thread other = new Thread(() -> {
+      for (var element : elements) {
+        tracker.touch(element);
+      }
+      touched.countDown();
+      try {
+        release.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    other.setDaemon(true);
+    other.start();
+    touched.await();
+  }
 }
