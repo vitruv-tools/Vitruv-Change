@@ -15,9 +15,11 @@ import tools.vitruv.change.interaction.UserInteractionBase;
  * by a {@link ChangePropagationSpecification}, whereas the propagated changes may also
  * contain further changes derived by e.g. notifications.
  *
- * <p>If a specification is {@link ChangePropagationStatus#BLOCKED} or {@link
- * ChangePropagationStatus#FAILED}, propagation has halted.
- * All changes in {@code propagatedChanges} remain applied.
+ * <p>If the {@link #status()} is {@link ChangePropagationStatus#BLOCKED} or {@link
+ * ChangePropagationStatus#FAILED}, the propagation has halted at the first specification call
+ * that did not succeed, or at an abort. Without a {@link PropagationStepGuard}, all changes in
+ * {@code propagatedChanges} remain applied; with one, the changes of the halted run have been
+ * reverted.
  *
  * @param propagatedChanges the propagated changes of the run, in the order the engine produced
  *     them; possibly partial after a halt. Stored as an unmodifiable copy.
