@@ -25,6 +25,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.Logger;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Configurator;
+import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.config.Property;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
@@ -78,6 +80,11 @@ class ChangePropagatorConcurrencyTest {
   private DefaultChangeRecordingModelRepository modelRepository;
   private Path testProjectPath;
   private CapturingAppender appender;
+  /**
+   * Held for the whole test: log4j keeps loggers only weakly, and this test may be the first to
+   * use {@link ChangePropagator}, whose static logger then does not exist yet.
+   */
+  private Logger propagatorLogger;
   private Level previousLevel;
 
   @BeforeAll
@@ -107,16 +114,21 @@ class ChangePropagatorConcurrencyTest {
     };
     appender = new CapturingAppender();
     appender.start();
-    previousLevel = propagatorLogger().getLevel();
-    // adding the appender updates the logger configuration, so set the level afterwards
-    propagatorLogger().addAppender(appender);
-    propagatorLogger().setLevel(Level.WARN);
+    propagatorLogger = (Logger) LogManager.getLogger(ChangePropagator.class);
+    LoggerConfig previousConfig = propagatorLogger.get();
+    previousLevel = previousConfig.getName().equals(propagatorLogger.getName())
+        ? previousConfig.getExplicitLevel() : null;
+    propagatorLogger.addAppender(appender);
+    // Set the level in the logger configuration, not only on the logger instance: an instance
+    // level is lost when the instance is garbage collected before ChangePropagator is
+    // initialized, or when the loggers are updated from the configuration.
+    Configurator.setLevel(propagatorLogger.getName(), Level.WARN);
   }
 
   @AfterEach
   void tearDown() throws Exception {
-    propagatorLogger().removeAppender(appender);
-    propagatorLogger().setLevel(previousLevel);
+    propagatorLogger.removeAppender(appender);
+    Configurator.setLevel(propagatorLogger.getName(), previousLevel);
     appender.stop();
     modelRepository.close();
   }
@@ -190,10 +202,6 @@ class ChangePropagatorConcurrencyTest {
             change.getOriginalChange().getUserInteractions().spliterator(), false))
         .map(UserInteractionBase::getMessage)
         .toList();
-  }
-
-  private static Logger propagatorLogger() {
-    return (Logger) LogManager.getLogger(ChangePropagator.class);
   }
 
   /**
