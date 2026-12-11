@@ -134,7 +134,8 @@ class ChangePropagatorTest {
   @Test
   void specificationReceivesStateBeforeTheChange() {
     List<Integer> previousValues = new ArrayList<>();
-    var specification = new RecordingSpecification("spec", (changes, previousState) -> {
+    var specification = new RecordingSpecification("spec", (changes,
+                                                            previousState) -> {
       Root previousRoot =
           (Root) previousState.getRepositoryToSnapshotMap().get(repositoryRoot());
       if (previousRoot != null) {
