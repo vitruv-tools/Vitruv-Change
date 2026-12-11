@@ -376,6 +376,24 @@ class ChangePropagatorTest {
   }
 
   @Test
+  void exceptionDuringTransitivePropagationIsThrownUnwrapped() {
+    var failure = new UnsupportedOperationException("rejected in the transitive step");
+    var specification = new RecordingSpecification("spec", (changes, previousState) -> {
+      if (changes.stream().anyMatch(InsertRootEObject.class::isInstance)) {
+        repositoryRoot().setSingleValuedEAttribute(42);
+      } else {
+        throw failure;
+      }
+    });
+    var propagator = createPropagator(Map.of(specification, 0));
+
+    var thrown = assertThrows(UnsupportedOperationException.class,
+        () -> propagateInView(propagator, this::createRootInView));
+
+    assertSame(failure, thrown);
+  }
+
+  @Test
   void propagateChangeDoesNotThrowForBlockedAndReturnsThePropagatedChanges() {
     var blocked = new StatusSpecification("blocked", ChangePropagationStatus.BLOCKED);
     var propagator = createPropagator(Map.of(blocked, 0));
