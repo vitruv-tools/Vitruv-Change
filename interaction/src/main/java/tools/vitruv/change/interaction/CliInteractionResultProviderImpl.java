@@ -3,29 +3,35 @@ package tools.vitruv.change.interaction;
 import java.io.Console;
 import java.util.ArrayList;
 import java.util.Collections;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 /**
  * A result provider based on CLI in- and output to make the requested input.
  * Add this ResultProvider during VSUM-instanciation to enable resolution via CLI input
  *
+ * <p>Input requests throw {@link IllegalStateException} if console input ends before a result
+ * is provided.
+ *
  * @author Miriam Boss
  */
 public class CliInteractionResultProviderImpl implements InteractionResultProvider {
   private final Console console;
-  private static final Logger log = LogManager.getLogger(CliInteractionResultProviderImpl.class);
   private static final int LOWER_BOUND = 0;
   private static final int ERROR_CODE = Integer.MIN_VALUE;
 
   /**
    * Generates a new Result provider that operates on the CLI.
+   *
+   * @throws IllegalStateException if no console is available
    */
   public CliInteractionResultProviderImpl() {
-    this.console = System.console();
-    if ((this.console == null)) {
-      log.error("Console not available");
+    this(System.console());
+  }
+
+  CliInteractionResultProviderImpl(Console console) {
+    if (console == null) {
+      throw new IllegalStateException("Console not available");
     }
+    this.console = console;
   }
 
   @Override
@@ -36,7 +42,7 @@ public class CliInteractionResultProviderImpl implements InteractionResultProvid
       final String positiveDecisionText,
       final String negativeDecisionText,
       final String cancelDecisionText) {
-    String s = this.console.readLine(title + ": " + message + " [y/n]?");
+    String s = readLine(title + ": " + message + " [y/n]?");
     s = s.toLowerCase().strip();
     return (s.equals("yes") || s.equals("y"));
   }
@@ -59,9 +65,9 @@ public class CliInteractionResultProviderImpl implements InteractionResultProvid
       final String positiveDecisionText,
       final String cancelDecisionText,
       final UserInteractionOptions.InputValidator inputValidator) {
-    String s = this.console.readLine(title + ": " + message);
+    String s = readLine(title + ": " + message);
     while ((!inputValidator.isInputValid(s)) && (!s.strip().equals(cancelDecisionText))) {
-      s = this.console.readLine("\""
+      s = readLine("\""
           + inputValidator.getInvalidInputMessage(s)
           + ", please try again or type \"" + cancelDecisionText
           + "\" to abort the input");
@@ -87,7 +93,7 @@ public class CliInteractionResultProviderImpl implements InteractionResultProvid
     sb.append("Please select one option based on the index displayed or type \"")
         .append(cancelDecisionText)
         .append("\" to abort the operation");
-    String s = this.console.readLine(sb.toString());
+    String s = readLine(sb.toString());
     while (true) {
       if (s.strip().equals(cancelDecisionText)) { // Abort
         return 0;
@@ -125,7 +131,7 @@ public class CliInteractionResultProviderImpl implements InteractionResultProvid
         .append("\" to abort the operation");
 
 
-    String s = this.console.readLine(sb.toString()).strip();
+    String s = readLine(sb.toString()).strip();
     while (true) { // Read Input until valid or abort
       if (s.strip().equals(cancelDecisionText)) { // Abort
         return Collections.singleton(0);
@@ -172,7 +178,16 @@ public class CliInteractionResultProviderImpl implements InteractionResultProvid
     } else { // we assume that if the parse was not the problem, the range was
       errorMessage += "\" is not in the valid range, try again";
     }
-    return this.console.readLine(errorMessage);
+    return readLine(errorMessage);
+  }
+
+  private String readLine(String prompt) {
+    String input = this.console.readLine(prompt);
+    if (input == null) {
+      throw new IllegalStateException(
+          "Console input ended before an interaction result was provided");
+    }
+    return input;
   }
 
 }

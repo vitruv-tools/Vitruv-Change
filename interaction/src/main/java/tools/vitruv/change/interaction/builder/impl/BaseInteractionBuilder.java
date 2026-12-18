@@ -27,8 +27,8 @@ import tools.vitruv.change.interaction.types.InteractionFactory;
  */
 public abstract class BaseInteractionBuilder<V extends Object, I extends BaseInteraction<?>, T extends InteractionBuilder<V, T>> implements InteractionBuilder<V, T> {
   private final InteractionFactory interactionFactory;
-  private I interactionToBuild;
-  private Iterable<UserInteractionListener> userInteractionListener;
+  private final I interactionToBuild;
+  private final Iterable<UserInteractionListener> userInteractionListener;
 
   public BaseInteractionBuilder(final InteractionFactory interactionFactory, final Iterable<UserInteractionListener> userInteractionListener) {
     this.interactionFactory = interactionFactory;

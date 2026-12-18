@@ -28,10 +28,10 @@ import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.util.EcoreUtil.Copier;
 import tools.vitruv.change.correspondence.Correspondence;
 import tools.vitruv.change.correspondence.CorrespondenceFactory;
 import tools.vitruv.change.correspondence.Correspondences;
-import tools.vitruv.change.utils.StreamUtils;
 
 /**
  * A persistable representation of a {@link CorrespondenceModel}.
@@ -61,6 +61,9 @@ class PersistableCorrespondenceModelImpl implements PersistableCorrespondenceMod
    * yet, and empty if not all of these elements have an ID, see {@link #collectElementUris()}.
    */
   private Map<EObject, ElementUri> writtenElementUris;
+
+  /** The changes recorded per thread, see {@link #startRecording()}; absent if not recording. */
+  private final ThreadLocal<List<CorrespondenceChange>> recordedChanges = new ThreadLocal<>();
 
   /**
    * Creates a new correspondence model with the given resource URI.
@@ -233,21 +236,23 @@ class PersistableCorrespondenceModelImpl implements PersistableCorrespondenceMod
   @Override
   public synchronized PersistableCorrespondenceModel copy(
       Map<EObject, EObject> originalToCopyMapping) {
-    Correspondences copiedCorrespondences = EcoreUtil.copy(this.correspondences);
+    // The copies of the corresponding objects are taken from the mapping while copying, objects
+    // without a copy in the mapping are kept.
+    Copier copier = new Copier() {
+      @Override
+      public EObject get(Object original) {
+        EObject copy = super.get(original);
+        return copy != null ? copy : originalToCopyMapping.get(original);
+      }
+    };
+    Correspondences copiedCorrespondences = (Correspondences) copier.copy(this.correspondences);
+    copier.copyReferences();
 
-    for (int index = 0; index < copiedCorrespondences.getCorrespondences().size(); index++) {
-      Correspondence originalCorrespondence = this.correspondences.getCorrespondences().get(index);
-      Correspondence copiedCorrespondence = copiedCorrespondences.getCorrespondences().get(index);
-
-      var newLeftEObjects = StreamUtils.mapIfMappable(
-          copiedCorrespondence.getLeftEObjects().stream(), originalToCopyMapping).toList();
-      var newRightEObjects = StreamUtils.mapIfMappable(
-          copiedCorrespondence.getRightEObjects().stream(), originalToCopyMapping).toList();
-
-      replace(copiedCorrespondence.getLeftEObjects(), newLeftEObjects);
-      replace(copiedCorrespondence.getRightEObjects(), newRightEObjects);
-
-      originalToCopyMapping.put(originalCorrespondence, copiedCorrespondence);
+    List<Correspondence> originalCorrespondences = this.correspondences.getCorrespondences();
+    List<Correspondence> copiedCorrespondenceList = copiedCorrespondences.getCorrespondences();
+    for (int index = 0; index < copiedCorrespondenceList.size(); index++) {
+      originalToCopyMapping.put(
+          originalCorrespondences.get(index), copiedCorrespondenceList.get(index));
     }
 
     URI resourceUri = this.correspondencesResource != null
@@ -268,6 +273,8 @@ class PersistableCorrespondenceModelImpl implements PersistableCorrespondenceMod
     correspondence.getRightEObjects().addAll(secondEObjects);
     correspondence.setTag(tag);
     this.correspondences.getCorrespondences().add(correspondence);
+    record(CorrespondenceChange.Kind.ADDED, correspondence,
+        correspondences.getCorrespondences().size() - 1);
     return correspondence;
   }
 
@@ -345,6 +352,10 @@ class PersistableCorrespondenceModelImpl implements PersistableCorrespondenceMod
     // rebuilding removes all correspondences and adds the remaining ones again
     long rebuildCost = MOVES_PER_DETACHED_OR_ATTACHED_CORRESPONDENCE
         * (2L * list.size() - staleIndices.size());
+    for (int position = staleIndices.size() - 1; position >= 0; position--) {
+      record(CorrespondenceChange.Kind.REMOVED, staleCorrespondences.get(position),
+          staleIndices.get(position));
+    }
     if (moves <= rebuildCost) {
       for (int position = staleIndices.size() - 1; position >= 0; position--) {
         list.remove((int) staleIndices.get(position));
@@ -365,7 +376,51 @@ class PersistableCorrespondenceModelImpl implements PersistableCorrespondenceMod
   }
 
   private void removeCorrespondence(Correspondence correspondence) {
+    int index = correspondences.getCorrespondences().indexOf(correspondence);
     EcoreUtil.remove(correspondence);
+    if (index >= 0) {
+      record(CorrespondenceChange.Kind.REMOVED, correspondence, index);
+    }
+  }
+
+  private void record(CorrespondenceChange.Kind kind, Correspondence correspondence, int index) {
+    List<CorrespondenceChange> changes = recordedChanges.get();
+    if (changes != null) {
+      changes.add(new CorrespondenceChange(kind, correspondence, index));
+    }
+  }
+
+  @Override
+  public synchronized void startRecording() {
+    recordedChanges.set(new ArrayList<>());
+  }
+
+  @Override
+  public synchronized List<CorrespondenceChange> getRecordedChanges() {
+    List<CorrespondenceChange> changes = recordedChanges.get();
+    return changes == null ? List.of() : List.copyOf(changes);
+  }
+
+  @Override
+  public synchronized void revertRecordedChanges() {
+    List<CorrespondenceChange> changes = recordedChanges.get();
+    if (changes == null) {
+      return;
+    }
+    recordedChanges.remove(); // the undo is not recorded
+    List<Correspondence> list = correspondences.getCorrespondences();
+    for (CorrespondenceChange change : changes.reversed()) {
+      switch (change.kind()) {
+        case ADDED -> list.remove(change.correspondence());
+        case REMOVED -> list.add(Math.min(change.index(), list.size()), change.correspondence());
+      }
+    }
+    recordedChanges.set(new ArrayList<>());
+  }
+
+  @Override
+  public synchronized void stopRecording() {
+    recordedChanges.remove();
   }
 
   @Override

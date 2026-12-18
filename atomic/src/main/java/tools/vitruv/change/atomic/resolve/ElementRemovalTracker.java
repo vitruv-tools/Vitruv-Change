@@ -5,10 +5,10 @@ import static com.google.common.base.Preconditions.checkArgument;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.eclipse.emf.common.util.TreeIterator;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -31,7 +31,10 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
  * on it. Roots removed since the previous end of any transaction are only added while no other
  * thread has an open transaction with touched elements, because such a root may be in the middle
  * of a change of that other thread, which checks it itself when it touches the root and ends its
- * transaction. With a single thread, this is the same as one transaction for all.
+ * transaction. Likewise, an element that another thread's open transaction touched, and the
+ * contents reached through it, are left to that thread,
+ * because it may be in the middle of removing it.
+ * With a single thread, this is the same as one transaction for all.
  */
 public final class ElementRemovalTracker {
   private final ResourceSet resourceSet;
@@ -72,16 +75,28 @@ public final class ElementRemovalTracker {
    * @return the elements to check, compared by identity
    */
   public synchronized Set<EObject> getElementsThatMayHaveLeft() {
+    Set<EObject> touchedByOthers = getElementsTouchedOnOtherThreads();
     Set<EObject> candidates = Collections.newSetFromMap(new IdentityHashMap<>());
     candidates.addAll(touchedElementsByThread.getOrDefault(Thread.currentThread(), Set.of()));
-    if (!hasOpenTransactionOnOtherThread()) {
+    if (touchedByOthers.isEmpty()) {
       addRootsRemovedSinceTransactionEnd(candidates);
     }
+    // An element another thread touched may be in the middle of its removal by that thread, which
+    // checks it itself when it ends its transaction.
+    candidates.removeAll(touchedByOthers);
     List<EObject> outsideResourceSet =
         candidates.stream().filter(element -> !isInResourceSet(element)).toList();
     for (EObject element : outsideResourceSet) {
       // What an element contains left the resource set together with it.
-      EcoreUtil.<EObject>getAllProperContents(element, false).forEachRemaining(candidates::add);
+      TreeIterator<EObject> contents = EcoreUtil.getAllProperContents(element, false);
+      while (contents.hasNext()) {
+        EObject content = contents.next();
+        if (touchedByOthers.contains(content)) {
+          contents.prune();
+        } else {
+          candidates.add(content);
+        }
+      }
     }
     return candidates;
   }
@@ -100,19 +115,19 @@ public final class ElementRemovalTracker {
     }
   }
 
-  private boolean hasOpenTransactionOnOtherThread() {
+  private Set<EObject> getElementsTouchedOnOtherThreads() {
+    Set<EObject> touched = Collections.newSetFromMap(new IdentityHashMap<>());
     Thread currentThread = Thread.currentThread();
-    Iterator<Thread> threads = touchedElementsByThread.keySet().iterator();
-    while (threads.hasNext()) {
-      Thread thread = threads.next();
-      if (!thread.isAlive()) {
-        // a thread that ended without ending its transaction does not hold back the others
-        threads.remove();
-      } else if (thread != currentThread) {
-        return true;
-      }
-    }
-    return false;
+    touchedElementsByThread
+        .entrySet()
+        .removeIf(entry -> entry.getKey() != currentThread && !entry.getKey().isAlive());
+    touchedElementsByThread.forEach(
+        (thread, elements) -> {
+          if (thread != currentThread) {
+            touched.addAll(elements);
+          }
+        });
+    return touched;
   }
 
   private void addRootsRemovedSinceTransactionEnd(Set<EObject> candidates) {
