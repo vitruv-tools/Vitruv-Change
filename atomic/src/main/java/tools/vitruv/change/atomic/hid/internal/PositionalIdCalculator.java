@@ -79,7 +79,7 @@ public final class PositionalIdCalculator {
 
   /** Returns the segment that the container gives to the child. */
   private String getSegment(EObject container, EObject child) {
-    EStructuralFeature feature = ((InternalEObject) child).eContainingFeature();
+    EStructuralFeature feature = child.eContainingFeature();
     // a volatile reference, e.g. one backed by a feature map, may give a new list every time
     if (feature instanceof EReference reference
         && reference.isMany()
