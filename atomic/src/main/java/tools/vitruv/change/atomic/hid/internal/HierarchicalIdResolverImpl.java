@@ -17,7 +17,6 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import tools.vitruv.change.atomic.hid.HierarchicalId;
-import tools.vitruv.change.atomic.hid.ObjectResolutionUtil;
 import tools.vitruv.change.atomic.resolve.ElementRemovalTracker;
 
 /**
@@ -30,6 +29,8 @@ public class HierarchicalIdResolverImpl implements HierarchicalIdResolver {
   private final ResourceSet resourceSet;
   private final BiMap<EObject, HierarchicalId> eObjectToId = HashBiMap.create();
   private final CacheIdsRepository cacheIds = new CacheIdsRepository();
+  /** Calculates positional IDs; it remembers indices in lists across the changes it sees. */
+  private final PositionalIdCalculator positionalIds = new PositionalIdCalculator();
   private final ElementRemovalTracker removalTracker;
 
   /**
@@ -85,9 +86,9 @@ public class HierarchicalIdResolverImpl implements HierarchicalIdResolver {
     return id;
   }
 
-  private static HierarchicalId getPositionalId(EObject eObject) {
+  private HierarchicalId getPositionalId(EObject eObject) {
     return new HierarchicalId(eObject.eResource().getURI().appendFragment(
-        ObjectResolutionUtil.getHierarchicUriFragment(eObject)).toString());
+        positionalIds.getHierarchicUriFragment(eObject)).toString());
   }
   
   private HierarchicalId getOrRegisterCachedObject(EObject eObject) {
@@ -128,7 +129,7 @@ public class HierarchicalIdResolverImpl implements HierarchicalIdResolver {
     return result;
   }
 
-  private static boolean isOutdated(HierarchicalId id, EObject storedEObject) {
+  private boolean isOutdated(HierarchicalId id, EObject storedEObject) {
     return !id.isCache() && storedEObject.eResource() != null
         && !id.equals(getPositionalId(storedEObject));
   }

@@ -42,10 +42,18 @@ import tools.vitruv.change.atomic.hid.ObjectResolutionUtil;
  * must therefore also be made in the snapshot.
  */
 public final class HierarchicalIdCalculator {
+  /** Whether each class inherits the fragment segments of {@link BasicEObjectImpl}. */
+  private static final ClassValue<Boolean> USES_DEFAULT_SEGMENTS =
+      new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> eObjectClass) {
+          return inheritsDefaultSegments(eObjectClass);
+        }
+      };
+
   private final Map<Resource, Map<EObject, Integer>> rootIndices = new IdentityHashMap<>();
   private final Map<EObject, Integer> indicesInContainingList = new IdentityHashMap<>();
   private final Set<List<?>> indexedLists = Collections.newSetFromMap(new IdentityHashMap<>());
-  private final Map<Class<?>, Boolean> usesDefaultSegments = new HashMap<>();
   private final Map<EObject, String> calculatedSegments = new IdentityHashMap<>();
   private final Map<EClass, Boolean> canContainOthers = new HashMap<>();
   private final IdPathSnapshot snapshot;
@@ -159,15 +167,15 @@ public final class HierarchicalIdCalculator {
     return index;
   }
 
-  private boolean usesDefaultSegments(EObject container) {
-    return usesDefaultSegments.computeIfAbsent(
-        container.getClass(), HierarchicalIdCalculator::inheritsDefaultSegments);
+  /**
+   * Returns whether the given element uses EMF's default fragment segments for its contents.
+   * Classes may override them, as Ecore does with names, and their segments are then calculated by
+   * the class itself.
+   */
+  static boolean usesDefaultSegments(EObject container) {
+    return USES_DEFAULT_SEGMENTS.get(container.getClass());
   }
 
-  /**
-   * Returns whether the given class uses EMF's default fragment segments. Classes may override
-   * them, as Ecore does with names, and their segments are then calculated by the class itself.
-   */
   private static boolean inheritsDefaultSegments(Class<?> eObjectClass) {
     try {
       return eObjectClass
